@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Launch Radar — protocols ranked by implied launch value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg class="sweep" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="30" class="ring r1"/>
+      <circle cx="32" cy="32" r="21" class="ring r2"/>
+      <circle cx="32" cy="32" r="12" class="ring r3"/>
+      <line x1="32" y1="32" x2="59" y2="15" class="beam"/>
+      <circle cx="47" cy="24" r="2.4" class="blip"/>
+      <circle cx="24" cy="44" r="2" class="blip dim"/>
+    </svg>
+    <div>
+      <h1>Token Launch Radar</h1>
+      <p class="sub">Pre-token protocols ranked by what their launch would be worth — and how to farm each one</p>
+    </div>
+  </div>
+  <div class="stats" id="stats"></div>
+</header>
+<nav class="controls" id="controls" aria-label="Filters"></nav>
+<section class="method" id="method" hidden></section>
+<main class="board" id="board"></main>
+<footer class="foot" id="foot"></footer>
+<aside class="detail" id="detail" hidden aria-label="Protocol detail"></aside>
+<div class="scrim" id="scrim" hidden></div>
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
