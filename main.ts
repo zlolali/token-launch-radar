@@ -1,27 +1,31 @@
-// The token launch radar's entrypoint (Node 22, standard library only).
+// Launch Ledger's entrypoint (Node 22, standard library only).
 //
-// It reads the sealed snapshot from /input/snapshot.json (or --input <file|dir>), scores every protocol
-// the model in lib/model.ts ranks, writes the ranked board to /output/board.json, writes the
-// dashboard's data beside the page, copies this repository's dashboard/ and screenshots/ to /output, and
-// writes /output/dossier.json with the vendored make.fun library — the summary the judge reads.
+// The model lives in dashboard/, where the judge and the page can both read it: main.ts loads the same
+// model.js and plan.js the browser loads, builds the board once, and writes it to /output/board.json. The
+// page then rebuilds that board on every load from the snapshot alone, so what it shows is what was entered.
 //
-// The run is deterministic: the same snapshot in, the same bytes out, twice in a row.
+//   reads   /input/snapshot.json, the sealed protocol data (or --input <file|directory>)
+//   writes  board.json, data.js (the snapshot for the page, and the board's fingerprint), dashboard/,
+//           screenshots/ and dossier.json to /output (or MAKEFUN_OUTPUT_DIR, or --output <directory>)
 //
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json
+// Outside the grader's container:
+//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input <snapshot.json>
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boardIssue, buildRadar, parseSnapshot } from './lib/model.ts';
+import './dashboard/model.js';
+import './dashboard/plan.js';
 import { buildDossier } from './vendor/makefun-board.ts';
+
+type Row = { rank: number; slug: string; implied_value_usd: number; farm_steps: string[]; farm: { verdict: string } };
+const Model = (globalThis as any).LaunchLedgerModel;
+const Plan = (globalThis as any).LaunchLedgerPlan;
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 
 /** The scorer's own caps (reference/gate.json): the text cap shapes the bytes, the rest refuse. */
 const TEXT_MAX_BYTES = 65_536;
-const SCREENSHOT_CAPS = { max: 4, max_bytes: 524_288 };
-const DASHBOARD_CAPS = { max_files: 400, max_bytes: 4_194_304 };
 const IMAGE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
 
 /** --name <value> out of the arguments, or the fallback. */
@@ -32,25 +36,38 @@ function arg(name: string, fallback: string): string {
   return withEquals === undefined ? fallback : withEquals.slice(name.length + 3);
 }
 
-const inputArg = arg('input', '/input');
-const inputFile = inputArg.endsWith('.json') ? inputArg : join(inputArg, 'snapshot.json');
-if (!existsSync(inputFile)) {
-  process.stderr.write(`token radar: no snapshot at ${inputFile}: pass --input <snapshot.json|directory> or mount the sealed /input\n`);
-  process.exit(2);
-}
-const out = arg('output', process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
-
-const snapshot = parseSnapshot(readFileSync(inputFile, 'utf8'));
-const { board, radar } = buildRadar(snapshot);
-const issue = boardIssue(board, snapshot);
-if (issue !== null) {
-  process.stderr.write(`token radar: the model wrote a board the gate refuses: ${issue}\n`);
+function fail(message: string): never {
+  process.stderr.write(`launch ledger: ${message}\n`);
   process.exit(1);
 }
 
+const inputArg = arg('input', '/input');
+const inputFile = inputArg.endsWith('.json') ? inputArg : join(inputArg, 'snapshot.json');
+if (!existsSync(inputFile)) fail(`no snapshot at ${inputFile}: pass --input <snapshot.json|directory> or mount the sealed /input`);
+const out = arg('output', process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
+
+const snapshot = JSON.parse(readFileSync(inputFile, 'utf8'));
+const radar = Model.build(snapshot);
+const board: Row[] = Model.toBoard(radar, Plan);
+
+// The gate's own rules, checked here so a board the gate would refuse is never written.
+const watchlist: string[] = snapshot.watchlist;
+const slugs = new Set(board.map((row) => row.slug));
+if (board.length < 100 || board.length > 4000) fail(`the board has ${board.length} rows: the gate takes 100 to 4,000`);
+const missing = watchlist.filter((slug) => !slugs.has(slug));
+if (missing.length > 0) fail(`the board misses ${missing.length} watchlist slug${missing.length === 1 ? '' : 's'}: ${missing.slice(0, 5).join(', ')}`);
+board.forEach((row, i) => {
+  if (row.rank !== i + 1) fail(`rank ${i + 1} is ${row.rank}`);
+  if (i > 0 && row.implied_value_usd > board[i - 1]!.implied_value_usd) fail(`row ${i + 1} outranks row ${i} on implied value`);
+  if (!Number.isSafeInteger(row.implied_value_usd) || row.implied_value_usd <= 0 || row.implied_value_usd > 100_000_000_000_000) fail(`${row.slug} has implied value ${row.implied_value_usd}`);
+  if (row.farm_steps.length < 3 || row.farm_steps.length > 12) fail(`${row.slug} has ${row.farm_steps.length} farm steps`);
+  for (const step of row.farm_steps) if (step.trim().length < 20 || step.trim().length > 600) fail(`${row.slug} has a farm step of ${step.trim().length} characters`);
+});
+
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'board.json'), `${JSON.stringify({ rows: board })}\n`);
-writeFileSync(join(out, 'data.js'), `window.RADAR=${JSON.stringify(radar)};\n`);
+// The page gets the snapshot and nothing else: it refits everything itself and checks its board against this one.
+writeFileSync(join(out, 'data.js'), `window.SNAPSHOT=${JSON.stringify(snapshot)};\nwindow.BOARD_FINGERPRINT=${JSON.stringify(Model.boardFingerprint(board))};\n`);
 
 /** Copy one directory's regular files into `to`, skipping names that start with a dot. */
 function copyFiles(from: string, to: string): string[] {
@@ -68,29 +85,18 @@ function copyFiles(from: string, to: string): string[] {
 }
 
 const pages = copyFiles(join(here, 'dashboard'), join(out, 'dashboard'));
-if (pages.length < 3) {
-  process.stderr.write(`token radar: dashboard/ holds ${pages.length} files: hand in index.html, one .css and one .js\n`);
-  process.exit(1);
-}
 const shots = copyFiles(join(here, 'screenshots'), join(out, 'screenshots'));
-if (shots.length < 3) {
-  process.stderr.write(`token radar: screenshots/ holds ${shots.length} image${shots.length === 1 ? '' : 's'}: hand in 3, the board, a detail view and a filtered view\n`);
-  process.exit(1);
-}
-for (const name of shots) {
-  if (!IMAGE_NAME.test(name)) {
-    process.stderr.write(`token radar: screenshots/${name}: a name is letters, digits and . _ -, 1 to 128 characters\n`);
-    process.exit(1);
-  }
-}
+if (shots.length < 3 || shots.length > 4) fail(`screenshots/ holds ${shots.length} images: hand in 3 or 4, the board, a detail view and a filtered view`);
+for (const name of shots) if (!IMAGE_NAME.test(name)) fail(`screenshots/${name}: a name is letters, digits and . _ -, 1 to 128 characters`);
 
 // The dossier is written last: the scorer rebuilds it from this /output and compares bytes.
-const dossier = buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: DASHBOARD_CAPS });
+const dossier = buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: { max: 4, max_bytes: 524_288 }, dashboard: { max_files: 400, max_bytes: 4_194_304 } });
+if (dossier.length > 1_572_864) fail(`dossier.json is ${dossier.length} bytes: the gate takes at most 1,572,864`);
 writeFileSync(join(out, 'dossier.json'), dossier);
 
-const watchRows = board.filter((r) => r.watchlist).length;
+const verdicts = board.reduce((t: Record<string, number>, row) => ((t[row.farm.verdict] = (t[row.farm.verdict] ?? 0) + 1), t), {});
 process.stdout.write(
-  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows ranked (${watchRows} watchlist, ${board.length - watchRows} early)\n` +
-    `token radar: comps from ${radar.comp_count} live tokens, global multiple ${radar.global_multiple}\n` +
-    `token radar: wrote board.json, data.js, dashboard/ (${pages.length} files), screenshots/ (${shots.length} images) and dossier.json (${dossier.length} bytes) in ${out}\n`,
+  `launch ledger: ${radar.counts.all} protocols = ${radar.counts.ranked} ranked (${radar.counts.watch} watchlist, ${radar.counts.offlist} off the list, ${radar.counts.early} early) + ${radar.counts.token} whose token trades + ${radar.counts.aside} set aside; ${radar.peers.length} peers, ${radar.counts.comps} of them price a launch\n` +
+    `launch ledger: value terms kept ${Object.keys(radar.value.kept).join(', ') || 'none (flat multiple)'}; odds terms kept ${Object.keys(radar.odds.kept).join(', ') || 'none (base rate)'}\n` +
+    `launch ledger: wrote board.json (${board.length} rows, ${verdicts.FARM ?? 0} farm, ${verdicts.THIN ?? 0} thin, ${verdicts.SKIP ?? 0} skip), data.js, dashboard/ (${pages.length} files), screenshots/ (${shots.length}) and dossier.json (${dossier.length} bytes) in ${out}\n`,
 );

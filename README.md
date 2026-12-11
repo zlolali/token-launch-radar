@@ -4,21 +4,35 @@
 [![rank](https://make.fun/badge/token-radar-01/zlolali/token-launch-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/zlolali/token-launch-radar/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-A token launch radar: it reads one sealed snapshot of every protocol DefiLlama tracks, finds the ones whose record shows no token and that are not a wrapped, staked or bridged product of one that already trades, and ranks them by what their launch would be worth. Each row carries the steps to farm it — what to do, what it costs, how long it takes.
+**Launch Ledger**: a token launch radar built from one sealed DefiLlama snapshot. It sorts every protocol into a lane, prices the launch of each one that records no token, gives that launch a chance, multiplies the two into an implied value, and hands each row a farm plan that says what it costs and how long it takes.
 
-The implied value is derived entirely from the snapshot's own figures:
+The model lives in the dashboard (`dashboard/model.js`, `dashboard/plan.js`) and is run twice by the same bytes: once by `main.ts` to write `board.json`, and again by the page on every load. A fingerprint printed on the page is checked against the one `main.ts` wrote, so the board on screen is `board.json`.
 
-```
-implied_value_usd = tvl_usd × comps × momentum × patience
-```
+## The model
 
-- **comps** — the median market-cap-to-TVL ratio of the snapshot's live tokens in the protocol's own category (where a category carries at least 8 live tokens), or of all 128 live tokens otherwise, clamped to [0.05, 3].
-- **momentum** — `1 + 0.5 × clamp(change_7d, -60, +120)/100`.
-- **patience** — `0.7 + 0.6 × min(age_days, 1095)/1095`, age counted from DefiLlama's `listed_at`.
+**Lanes.** `laneOf` puts each of the snapshot's 758 protocols in exactly one lane: 198 are ranked (40 on the watchlist, 20 more that clear the floor, 138 early ones under it), 416 already record a token, and 144 are set aside as a bridge, a staking product, an exchange or a later release. The rules read category and name patterns only; no protocol is named in the code.
 
-No protocol name is special-cased: the same function scores every row, and the board carries 198 protocols — the 40 the snapshot's watchlist names, plus 158 early finds below its $50M floor. The dashboard is a static page that renders with no network: a sortable, filterable board, a detail view for every protocol with the value breakdown and its farm plan, and a model panel showing the comps table the values draw on.
+**Peers and comparables.** A ranked protocol is compared with what it could become: the 442 standalone protocols that are ranked or already record a token. The 92 of them whose token has a market cap are the only records that can price a launch.
 
-A protocol here is one that **records no token** — that is DefiLlama's record, never proof one does not exist. The implied value is the radar's own claim, not a market price and not a prediction of an airdrop.
+**Value if it launches.** Log market cap regressed on size, with more terms offered one at a time (category effect, chain count, 7-day TVL growth, age). A term is kept only if it lowers the typical miss in both a leave-one-out test and a walk-forward test. On this snapshot two survive: the size curve (cap ∝ TVL^0.39) and the chain count, taking the typical miss from ×5.51 to ×4.35.
+
+**The chance it launches.** A logistic fit on the peers: does a protocol record a token, given its size, how long it has run without one (the clock), its category's token share, its chain count and its 7-day growth. The same discipline applies, scored by ten-fold out-of-fold Brier and a walk-forward Brier. All five terms are kept: 0.208 against 0.248 for the base rate alone, AUC 0.73. The 12-month chance is the clock's: `(P(age + 365d) − P(age)) ÷ (1 − P(age))`.
+
+**Control.** A noise term derived from the slug's hash is offered to both fits. It must fail both tests, and on this snapshot it does.
+
+**Implied value and its range.** `implied value = value if it launches × chance it launches`. Every row carries a range rather than a point: the fit's residuals, refit 200 times over resampled peers, plus each token left out and banded by the others. The page prints how often real caps land inside those bands (48% in the middle half, 78% in the wide one) rather than claiming a certainty the data does not have.
+
+**Farm plans.** A protocol's category picks a family of actions; its chains pick the cheapest one to act on. Each row gets eight steps, each with its cost and its time, and an economics line: plan size, what the launch would return, fees, hours, and a verdict against a wage: `FARM`, `THIN` or `SKIP`. At the default plan (0.1% of TVL, 8% of the launch for users, a $15 wage) 12 of the 198 rows pay the wage.
+
+## The page
+
+`dashboard/index.html` loads `data.js` (the snapshot and the fingerprint) and four files of its own: `model.js`, `plan.js`, `view.js` and `ledger.css`. No framework and no network.
+
+- **Board**: 198 ranked protocols with TVL, 7-day change, time with no token, launch odds, value if launched, implied value with its range, net an hour and fees. Every header sorts; category, chain and name filter.
+- **Ledger**: all 758 protocols in their lanes, where the tokens that already trade sit beside the ones still to come, each priced token showing its market cap beside what the value curve prints for it.
+- **Detail**: each protocol's drawer works its implied value out line by line, shows the three comparables nearest in size, the eight costed steps and the economics at the reader's settings.
+- **Farm sandbox**: the horizon and the plan re-price and re-rank the board live; `board.json` always holds the 12-month board at the default plan.
+- Every choice lives in the URL, so a filtered view or a detail view can be linked.
 
 ## Run it
 
@@ -26,7 +40,19 @@ A protocol here is one that **records no token** — that is DefiLlama's record,
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input /input/snapshot.json
 ```
 
-Node.js 22.18 or later, standard library only. The program writes `board.json`, the dashboard's `data.js`, its `dashboard/` and `screenshots/`, and the judge's `dossier.json` to the output directory. Open `out/dashboard/index.html` in a browser to read the board.
+Node.js 22.18 or later, standard library only. The program writes `board.json`, the dashboard's `data.js`, its `dashboard/` and `screenshots/`, and the judge's `dossier.json` to the output directory, byte for byte the same on every run. Open `out/dashboard/index.html` in a browser to read the board.
+
+```
+main.ts                 reads the snapshot, runs the model, writes the output
+dashboard/model.js      lanes, the two fits and their tests, ranges, board.json's rows
+dashboard/plan.js       farm plans and their economics
+dashboard/view.js       the page
+dashboard/ledger.css    the page's palette and layout
+vendor/makefun-board.ts the dossier library the kit ships
+screenshots/            the board, a detail view and a filtered view
+```
+
+A protocol on the board records no token on DefiLlama: that is the record, never proof. The implied value is the model's own estimate from that record, not a market price and not a promise of an airdrop. Nothing here is advice.
 
 ---
 
