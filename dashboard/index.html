@@ -6,12 +6,12 @@
 <title>Launch Ledger</title>
 <!--
 Launch Ledger: a token launch radar on one sealed DefiLlama snapshot, by the five things a radar is judged on.
-1. It works. model.js build() rebuilds the whole board in this page on every load; its checks line compares the fingerprint with the one main.ts wrote beside board.json, and marks a failed check in red. laneOf() gives every protocol one lane: 198 ranked by implied value = what a launch is worth × its chance, the watchlist's 40 among them; 416 that record a token sit in their own tab; 144 exchanges, bridges, staking products and releases are set aside, never ranked.
+1. It works. model.js build() rebuilds the whole board in this page on every load; its checks line compares the fingerprint with the one main.ts wrote beside board.json, and marks a failed check in red. laneOf() gives every protocol one lane: 198 ranked by implied value = what a launch is worth × its chance, the watchlist's 40 among them; 416 that record a token sit in their own tab; 144 exchanges, bridges, staking products and releases are set aside, never ranked: a board that ranks those, or counts a watchlist past 40, ranks what already trades as pre-token.
 2. The value follows from the snapshot, and no protocol is named in the code. Worth if it launches: log market cap on log TVL, fitted on the 92 tokens that trade. Chance it launches: a logistic fit on 442 peers from time with no token, TVL, 7-day growth, category and name family. A term stays only if it lowers the miss in two held-out tests (testValue, testOdds); the page prints every term tried, those dropped, and a noise control that fails.
 3. Every plan is priced for its protocol. plan.js plan(): eight steps on its cheapest chain, each saying what it costs and how long it takes; economics() totals them and says FARM, MARGINAL or SKIP against a wage.
-4. The page sorts on every figure column, filters by search, category, chain, lane and verdict, and opens a detail view for each of 758 protocols; its checks line tests the sort, the filters and all 758 views here.
-5. ledger.css: one palette, two typefaces, a 14px table.
-Screenshots: 1 the board; 2 the same page at ?detail=<slug>; 3 ?ver=FARM&chain=Ethereum&sort=net&dir=-1, filtered and sorted; 4 ?tab=token&sort=tvl&dir=-1, scrolled: the tokens that already trade, kept off the board.
+4. The page sorts on every figure column, filters by search, category, chain, lane and verdict, re-prices every plan from three sliders, saves the rows on screen as CSV, and opens a detail view for each of 758 protocols; its checks line tests the sort, the filters and all 758 views here.
+5. ledger.css: one palette, a serif for sentences, a sans for the table, a monospace for figures, cards on one grid.
+Screenshots: 1 the board; 2 the same page at ?detail=<slug>; 3 ?lane=rank.watch, the watchlist alone; 4 ?ver=FARM&chain=Ethereum&sort=net&dir=-1, the plans that pay on one chain, best first.
 -->
 <link rel="stylesheet" href="ledger.css">
 </head>
