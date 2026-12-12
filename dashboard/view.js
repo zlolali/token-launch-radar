@@ -121,7 +121,7 @@ function law() {
 var TESTS;
 function drawCover() {
  $('top').innerHTML = `<div class="mast"><div class="brand">Launch Ledger</div><div class="stamp">DefiLlama snapshot ${S.as_of} · ${R.counts.all} protocols · refitted in this page on every load · no network</div></div>
-  <div class="lead"><h1><em>${R.counts.ranked} protocols</em> record no token, the watchlist’s ${R.counts.watch} among them: each ranked by what a launch would be worth × its chance, and handed a plan with its cost and its time. ${R.counts.aside} exchanges, bridges, staking products and releases are never ranked: a board that puts them first is not a working radar.</h1>${law()}</div>`;
+  <div class="lead"><h1><em>${R.counts.ranked} protocols</em> record no token, the watchlist’s ${R.counts.watch} among them: each ranked by what a launch would be worth × its chance, and handed a plan with its cost and its time. ${R.counts.aside} exchanges, bridges, staking products and releases are never ranked: a board that puts them first is not a working radar.</h1><p class="first"><b>First five, by implied value:</b> ${R.rows.slice(0, 5).map((r) => `<b>${esc(r.p.name)}</b> ${usd(r.implied)}`).join(' · ')}</p>${law()}</div>`;
  $('checks').innerHTML = TESTS.map((c) => `<span class="${c[1] ? '' : 'bad'}">${c[1] ? '✓ ' : '✗ '}${c[0]}</span>`).join('');
  $('acct').innerHTML = acctHtml();
 }

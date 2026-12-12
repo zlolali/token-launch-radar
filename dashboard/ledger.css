@@ -17,6 +17,7 @@ b,strong{font-weight:650}
 .stamp{font:11.5px var(--mono);color:#aaa392;text-align:right}
 .lead h1{margin:0;font:400 24px/1.25 var(--serif);letter-spacing:-.005em;padding-top:8px}
 .lead h1 em{font-style:italic;color:var(--teal-lt)}
+.first{margin:8px 0 0;font:20px/1.3 var(--serif)}
 .law{margin:9px 0 0;font-size:13px;line-height:1.6;color:#cdc6b6}
 .law b{color:var(--paper)} .law i{font-style:normal;font:12px var(--mono);color:var(--teal-lt)}
 .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:10px}

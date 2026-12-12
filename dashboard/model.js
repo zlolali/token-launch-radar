@@ -241,7 +241,7 @@ function forward(terms, list, test, label) {
   });
 }
 
- /** The chance a protocol records a token in the next `days`, having gone `age` days without one. */
+ /** The chance a token is recorded in the next `days`. */
  function launchOdds(fit, p, days) {
   if (!fit.use.clock) return clamp(fit.pred(p), 0.001, 0.999); // no clock in the fit: time cannot sharpen the odds
   var now = fit.pred(p, p.ageFit), later = fit.pred(p, p.ageFit + days);
@@ -304,7 +304,6 @@ function forward(terms, list, test, label) {
    var members = protocols.filter((p) => p.lane === l.key).sort((a, b) => b.tvl - a.tvl);
    return Object.assign({}, l, { n: members.length });
   });
-  // peers: the ranked and the standalone that record a token; comps: those with a market cap, the only records that can price a launch
   var peers = protocols.filter((p) => standalone(p) && (p.lane.slice(0, 5) === 'rank.' || p.token)), comps = peers.filter((p) => p.cap);
   var medianAge = median(peers.filter((p) => p.age !== null).map((p) => p.age));
   protocols.forEach(function (p) {
