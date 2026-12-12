@@ -1,6 +1,5 @@
 // Launch Ledger's model, run in this page on every load and by main.ts, which writes board.json from it. No protocol is named here.
-//   laneOf one lane per protocol · forward, testValue, testOdds: a term at a time for worth and for chance · launchOdds the clock
-//   bootstrap a range per row · rangeHonesty and calibration: whether the ranges and the odds hold
+//   laneOf · forward, testValue, testOdds · launchOdds · bootstrap, rangeHonesty, calibration
 (function (root) {
  'use strict';
 
@@ -92,7 +91,7 @@
  }
 
  function brier(y, p) { var t = 0, i; for (i = 0; i < y.length; i++) t += (p[i] - y[i]) * (p[i] - y[i]); return y.length ? t / y.length : 0; }
- /** mulberry32: the same seed, the same resamples in every browser and in Node. */
+ /** mulberry32: the same seed gives the same resamples everywhere. */
  function rng(seed) {
   return function () {
    seed = (seed + 0x6d2b79f5) | 0;
@@ -135,7 +134,7 @@
   var st = valueStats(train), empty = !VALUE_TERMS.some((t) => use[t.key]);
   if (empty) return { st: st, b: null, pred: (c) => c.lt + st.flat };
   var b = ols(train.map((c) => valueRow(c, st, use)), train.map((c) => c.ly), 0.01);
-  return { st: st, b: b, pred: (c) => dot(b, valueRow(c, st, use)), parts: (c) => valueRow(c, st, use).map((x, i) => x * b[i]) }; // parts: what each term adds, in log
+  return { st: st, b: b, pred: (c) => dot(b, valueRow(c, st, use)), parts: (c) => valueRow(c, st, use).map((x, i) => x * b[i]) };
  }
 
  var VALUE_TERMS = [
@@ -266,11 +265,11 @@ function calibration(peers, saidP) {
    var r = ranks[i].sort(numeric), o = chances[i].sort(numeric);
    return { rankLo: Math.round(quantile(r, 0.1)), rankHi: Math.round(quantile(r, 0.9)), odds25: quantile(o, 0.25), odds75: quantile(o, 0.75) };
   });
-  out.slopeLo = quantile(slopes, 0.1); out.slopeHi = quantile(slopes, 0.9); // the size curve's slope over the refits
+  out.slopeLo = quantile(slopes, 0.1); out.slopeHi = quantile(slopes, 0.9);
   return out;
  }
 
- // each token is left out and banded by the others' residuals: the share of real caps inside is what a range can claim
+ // each token is left out and banded by the others: the share of real caps inside is what a range can claim
  function rangeHonesty(comps, use) {
   var insideHalf = 0, insideWide = 0;
   comps.forEach(function (c) {
@@ -316,7 +315,7 @@ function calibration(peers, saidP) {
 
   var value = forward(VALUE_TERMS, comps, testValue, 'flat multiple'), odds = forward(ODDS_TERMS, peers, testOdds, 'base rate'), days = 365;
   value.fit = fitValue(comps, value.kept); odds.fit = fitOdds(peers, odds.kept); value.slope = value.fit.b ? value.fit.b[1] : 1; value.fell = comps.filter((c) => c.growth100 < 0).length;
-  comps.forEach((p) => { p.comp = true; }); // the page marks these
+  comps.forEach((p) => { p.comp = true; });
   var rows = protocols.filter((p) => p.lane.slice(0, 5) === 'rank.').map(function (p) {
    var worth = exp(value.fit.pred(p)), chance = launchOdds(odds.fit, p, days);
    return { p: p, lane: p.lane, valueIf: worth, odds: chance, implied: worth * chance };

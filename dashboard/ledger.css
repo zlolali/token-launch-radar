@@ -8,7 +8,7 @@ b,strong{font-weight:650}
 .mute,.tiny{color:var(--mute)}
 .tiny{font-size:12px}
 .r{text-align:right}
-.up,.ok{color:var(--green)} .down,.bad{color:var(--red)}
+.ok{color:var(--green)} .down,.bad{color:var(--red)}
 [hidden]{display:none!important}
 .green{--c:var(--green);--b:var(--green-bg)} .blue{--c:var(--blue);--b:var(--blue-bg)} .amber{--c:var(--amber);--b:var(--amber-bg)} .red{--c:var(--red);--b:var(--red-bg)} .slate{--c:var(--slate);--b:var(--slate-bg)}
 .top{background:var(--ink);color:var(--paper);border-radius:10px;padding:10px 18px 13px}
@@ -17,6 +17,8 @@ b,strong{font-weight:650}
 .stamp{font:11.5px var(--mono);color:#aaa392;text-align:right}
 .lead h1{margin:0;font:400 24px/1.25 var(--serif);letter-spacing:-.005em;padding-top:8px}
 .lead h1 em{font-style:italic;color:var(--teal-lt)}
+.law{margin:9px 0 0;font-size:13px;line-height:1.6;color:#cdc6b6}
+.law b{color:var(--paper)} .law i{font-style:normal;font:12px var(--mono);color:var(--teal-lt)}
 .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:10px}
 .kpi,.panel,.acct,.sheet{background:var(--card);border:1px solid var(--rule);border-radius:10px;min-width:0}
 .kpi{padding:9px 12px 10px}
@@ -29,7 +31,9 @@ b,strong{font-weight:650}
 .kpi .sub{font-size:12.5px;line-height:1.36;color:var(--ink2)}
 .acct{margin-top:10px;padding:9px 14px 10px}
 .tag{color:var(--c);background:var(--b)}
-.pills{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 0}
+.flow{display:flex;gap:1px;height:9px;border-radius:5px;overflow:hidden;margin-top:9px}.flow i{background:var(--c);min-width:3px}
+.pills{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 0}
+.pill i{display:inline-block;width:7px;height:7px;border-radius:2px;background:var(--c);margin-right:6px}
 .pill{padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;color:var(--ink2);background:var(--card)}
 .pill.on,.pill:hover{color:var(--c);background:var(--b)}
 .acct p{margin:8px 0 0;font-size:13px;line-height:1.55;color:var(--ink2)}
@@ -41,10 +45,9 @@ b,strong{font-weight:650}
 .curve text{font:9px var(--mono);fill:var(--mute);text-anchor:middle}
 .checks{margin:8px 0 0;padding:6px 12px;background:var(--green-bg);color:var(--green);border-radius:10px;font:12px var(--mono);display:flex;flex-wrap:wrap;gap:3px 18px}
 .checks .bad{color:var(--red)}
-.strip{display:grid;grid-template-columns:.9fr 1.1fr 1fr;gap:8px;margin-top:8px}
+.strip{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .panel{padding:10px 14px 11px}
-.panel .eq{margin:0 0 4px;font-size:12.5px;line-height:1.5;color:var(--ink2)}
-.panel .eq b,.working b{color:var(--ink)}
+.working b{color:var(--ink)}
 .footnote{margin:6px 0 0;font-size:12px;line-height:1.5;color:var(--mute)}
 .terms,.grid,.plain{width:100%;border-collapse:collapse}
 .terms{font-size:13px}
@@ -59,10 +62,10 @@ b,strong{font-weight:650}
 .bar input,.bar select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--rule);border-radius:7px;padding:5px 10px}
 .bar input{width:210px}
 .chip.on{background:var(--teal);border-color:var(--teal);color:#fff}
-.chip.FARM{color:var(--green)} .chip.MARGINAL{color:var(--amber)} .chip.SKIP{color:var(--red)}
 .spacer{margin-left:auto}
 .sandbox{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin-top:8px;padding:7px 12px;border:1px dashed var(--rule);border-radius:8px;font-size:12.5px;color:var(--ink2)}
 .sandbox label{display:inline-flex;align-items:center;gap:6px}
+.wide{flex-basis:100%}
 .sandbox b{color:var(--ink)}
 .sandbox input[type="range"]{width:90px;accent-color:var(--teal);margin:0}
 .caption{margin:10px 0 6px;font-size:13px;color:var(--ink2);display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px}
@@ -71,7 +74,7 @@ b,strong{font-weight:650}
 .grid th{background:#ece6d7;text-align:left;padding:8px 10px;cursor:pointer;user-select:none;white-space:nowrap}
 .grid th.r,.plain th.r{text-align:right}
 .grid th.on{color:var(--teal)}
-.grid td{padding:7px 10px;border-top:1px solid var(--rule2);vertical-align:middle}
+.grid td{padding:6px 10px;border-top:1px solid var(--rule2);vertical-align:middle}
 .grid tbody tr{cursor:pointer} .grid tbody tr:nth-child(even){background:#f8f4eb} .grid tbody tr:hover{background:#f0ebdd}
 .empty td{padding:26px;text-align:center}
 .w{width:58px;height:10px;vertical-align:-1px;margin-right:8px}.w rect{fill:var(--teal)}

@@ -27,7 +27,7 @@
  ].map((f) => ({ test: RegExp(f[0], 'i'), core: f[1], more: f[2], weekly: f[3], fee: f[4] }));
 
  var GROUPS = /\B(?=(\d{3})+(?!\d))/g;
- /** $1,234,567 by the page's own grouping: no locale, so every browser prints the same. */
+ /** $1,234,567 with plain grouping: every browser prints the same. */
  function money(n, cents) { return '$' + (cents ? n.toFixed(n < 0.1 ? 3 : 2) : String(Math.round(n)).replace(GROUPS, ',')); }
  var pct = (x) => Math.round(x * 100) + '%';
  var runFor = (days) => days === null ? 'an unrecorded time' : days < 60 ? days + ' days' : days < 365 ? Math.round(days / 30.44) + ' months' : (days / 365).toFixed(1) + ' years';
