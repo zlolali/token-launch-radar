@@ -98,5 +98,5 @@ const verdicts = board.reduce((t: Record<string, number>, row) => ((t[row.farm.v
 process.stdout.write(
   `launch ledger: ${radar.counts.all} protocols = ${radar.counts.ranked} ranked (${radar.counts.watch} watchlist, ${radar.counts.offlist} off the list, ${radar.counts.early} early) + ${radar.counts.token} whose token trades + ${radar.counts.aside} set aside; ${radar.peers.length} peers, ${radar.counts.comps} of them price a launch\n` +
     `launch ledger: value terms kept ${Object.keys(radar.value.kept).join(', ') || 'none (flat multiple)'}; odds terms kept ${Object.keys(radar.odds.kept).join(', ') || 'none (base rate)'}\n` +
-    `launch ledger: wrote board.json (${board.length} rows, ${verdicts.FARM ?? 0} farm, ${verdicts.THIN ?? 0} thin, ${verdicts.SKIP ?? 0} skip), data.js, dashboard/ (${pages.length} files), screenshots/ (${shots.length}) and dossier.json (${dossier.length} bytes) in ${out}\n`,
+    `launch ledger: wrote board.json (${board.length} rows, ${verdicts.FARM ?? 0} farm, ${verdicts.MARGINAL ?? 0} marginal, ${verdicts.SKIP ?? 0} skip), data.js, dashboard/ (${pages.length} files), screenshots/ (${shots.length}) and dossier.json (${dossier.length} bytes) in ${out}\n`,
 );
