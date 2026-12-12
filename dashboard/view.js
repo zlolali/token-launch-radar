@@ -89,7 +89,7 @@ function drawEvidence() {
   <table class="terms"><tr><th>tried in order</th><th class="r">value<br>leave-out · walk</th><th class="r">odds<br>ten-fold · walk</th></tr>
   <tr class="base"><td>none: flat multiple, base rate</td>${cell(v.rows[0], 2)}${cell(o.rows[0], 3)}</tr>
   ${['size', 'clock', 'category', 'chains', 'growth', 'bend', 'family', 'age', 'noise'].map((k) => `<tr><td>+ ${(vk[k] || ok[k]).label}</td>${cell(vk[k], 2)}${cell(ok[k], 3)}</tr>`).join('')}</table>
-  <p class="footnote">Lower is better. The week fell for ${v.fell} of the ${R.counts.comps} tokens, so their 7-day change prices nothing here; it enters through the odds.</p></div>
+  <p class="footnote">Lower is better. The week fell for ${v.fell} of the ${R.counts.comps} tokens; both tests dropped their 7-day change from the worth, and the odds keep it.</p></div>
   <div class="panel"><h2>What the printed ranges and odds are worth</h2>
   <p class="footnote">Each token that trades is left out and banded by the others: real caps land in ${pct(R.honesty.middleHalf)} of the printed middle halves, which claim 50, and ${pct(R.honesty.wide)} of the wide ranges, which claim 80. The size curve’s slope, ${v.slope.toFixed(2)}, runs from ${v.slopeLo.toFixed(2)} to ${v.slopeHi.toFixed(2)} over 200 refits.</p>
   <table class="terms"><tr><th>the chance the fit gave, out of fold</th>${R.calib.map((c) => `<td class="r num">${pct(c.said)}</td>`).join('')}</tr><tr><th>peers that then had a token</th>${R.calib.map((c) => `<td class="r num">${pct(c.real)}</td>`).join('')}</tr><tr><th>peers</th>${R.calib.map((c) => `<td class="r num">${c.n}</td>`).join('')}</tr></table>
@@ -108,7 +108,7 @@ function selfTests() {
   [`${n} protocols, each in exactly one lane`, R.lanes.reduce((t, l) => t + l.n, 0) === n],
   ['8 steps with a cost and a time on every row', board.every((r) => r.farm_steps.length === 8 && r.farm_steps.every((t) => t.length >= 20 && t.length <= 600 && /Cost: .+\. Time: .+\.$/.test(t)))],
   ['every header sorts, every filter filters', SORTS.every(order) && kept.every((k) => k > 0 && k < list.length)],
-  [`a detail view for each of ${n} protocols`, R.protocols.every((p) => drawerHtml(find(p.slug)).length > 400)],
+  [`a detail view for each of ${n} protocols`, R.protocols.every((p) => drawerHtml(find(p.slug)).length > 300)],
   ['the noise control fails both tests', controlFails()],
   ['no exchange, bridge, staking product or release is ranked', R.rows.every((r) => !r.p.token && M.standalone(r.p))]
  ];
@@ -148,7 +148,7 @@ function saveRows(json) {
 
 var COLS = [['rank', '# · range', 1], ['name', 'Protocol', 0], ['tvl', 'TVL', 1], ['growth', '7-day', 1], ['age', 'No token for', 1], ['odds', 'Launch odds', 1], ['valueIf', 'If it launches', 1], ['implied', 'Implied value · middle half', 1], ['net', 'Plan · net an hour', 1]];
 var HEAD = { token: { rank: 'Row', name: 'Token', age: 'Listed for', odds: 'Cap ÷ TVL', valueIf: 'Market cap' }, aside: { rank: 'Row', age: 'Listed for', odds: 'Lane', implied: 'Why it is set aside' } };
-var cols = () => COLS.slice(0, state.tab === 'board' ? 9 : state.tab === 'token' ? 7 : 8).map((c) => state.tab === 'board' ? c : [c[0], HEAD[state.tab][c[0]] || c[1], c[2]]);
+var cols = () => COLS.slice(0, state.tab === 'board' ? 9 : state.tab === 'token' ? 7 : 8).filter((c, i) => state.tab !== 'aside' || i !== 6).map((c) => state.tab === 'board' ? c : [c[0], HEAD[state.tab][c[0]] || c[1], c[2]]);
 function sheet(list) {
  return `<div class="sheet"><table class="grid"><thead><tr>${cols().map((c) => `<th class="${c[2] ? 'r ' : ''}${c[0] && state.sort === c[0] ? 'on' : ''}"${SORTS.indexOf(c[0]) < 0 ? '' : ` data-act="sort" data-key="${c[0]}"`}>${c[1]}${c[0] && state.sort === c[0] ? (state.dir > 0 ? ' ▴' : ' ▾') : ''}</th>`).join('')}</tr></thead><tbody>${
   list.length ? list.map(cell).join('') : `<tr class="empty"><td class="mute" colspan="${cols().length}">No protocol matches.</td></tr>`}</tbody></table></div>`;
@@ -161,7 +161,7 @@ function cell(r, i) {
   <td><b>${esc(p.name)}</b> ${tag(LANE[p.lane])}<br>${tiny(esc(p.cat) + (p.chains.length ? ' · ' + esc(c0) + (ch.length > 1 ? ' +' + (ch.length - 1) : '') : ''))}</td>
   ${td(usd(p.tvl))}${td(growth(p.growth), p.growth === null ? 'mute' : p.growth < -0.05 ? 'down' : p.growth > 0.05 ? 'up' : '')}${td(age(p.age))}
   ${r.rank ? `<td class="r num" style="background:linear-gradient(to left,#c9e8df ${Math.round(r.odds * 100)}%,transparent 0) right center/100% 44% no-repeat">${pct(r.odds)}</td>` : td(p.token ? (p.cap ? ratio(p.cap, p.tvl) : DASH) : LANE[p.lane].short)}
-  ${td(r.rank ? usd(r.valueIf) : p.cap ? usd(p.cap) : DASH)}${r.rank || state.tab === 'aside' ? td(print) : ''}
+  ${state.tab === 'aside' ? '' : td(r.rank ? usd(r.valueIf) : p.cap ? usd(p.cap) : DASH)}${r.rank || state.tab === 'aside' ? td(print) : ''}
   ${r.rank ? td(`<span class="v ${e.verdict}">${e.verdict}</span> <span class="${e.netPerHour < 0 ? 'down' : ''}">${cash(e.netPerHour)}/h</span><br>${tiny(`<b>${e.steps.length} steps</b> · ${e.chain} · ${e.weeks} wk · ${e.hours.toFixed(1)} h · ${cost(e.costs)}`)}`) : ''}
 </tr>`;
 }
@@ -188,7 +188,7 @@ function drawerHtml(r) {
  if (!r) return '';
  var p = r.p, l = LANE[r.lane], s = settings(), e = r.rank ? P.economics(r, s) : null, print = Math.exp(R.value.fit.pred(p));
  var head = `<button class="btn" data-act="close" style="float:right">Close</button><h2>${esc(p.name)}</h2><p class="kind">${r.rank ? `#${r.rank} of ${R.counts.ranked} · ` : ''}${tag(l)} · ${esc(p.cat)} · ${esc(p.chains.join(', ') || 'no chain recorded')}<br>TVL <b>${usd(p.tvl)}</b> · 7-day <b>${growth(p.growth)}</b> · ${p.token ? 'listed' : 'no token'} for <b>${age(p.age)}</b>${r.rank ? ` · implied value <b>${usd(r.implied)}</b>` : p.cap ? ` · market cap <b>${usd(p.cap)}</b>` : ''}</p>`;
- var foot = '<p class="footnote">No token here means DefiLlama records none, never that none exists. What a launch pays its users, and how many farmers share it, are the reader’s assumptions, not the snapshot’s.</p>';
+ var foot = p.token ? '' : '<p class="footnote">No token here means DefiLlama records none, never that none exists. What a launch pays its users, and how many farmers share it, are the reader’s assumptions, not the snapshot’s.</p>';
  if (!r.rank) return head + `<h3>Why it is not on the board</h3><p class="note">${p.token ? p.cap ? (p.comp ? `One of the ${R.counts.comps} comparables the value curve is fitted on: it prints ${usd(print)} for this TVL, the real cap is ${usd(p.cap)}, ${(p.cap / print).toFixed(1)} times that.` : 'A product or a release, so no comparable for a launch.') : 'No usable cap on record: it counts toward the odds and prices nothing.' : `Filed as ${esc(why[r.lane](p))}: exchanges, bridges, staking products and releases are never ranked.`}</p>` + foot;
  var ladder = [e.planUsd, 1000, 5000, 25000, 100000].filter((b, i, a) => a.indexOf(b) === i).map((b) => P.economics(r, Object.assign({}, s, { position: b })));
  var v = (x) => `<span class="v ${x.verdict}">${x.verdict}</span>`;

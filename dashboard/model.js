@@ -1,5 +1,4 @@
 // Launch Ledger's model, run in this page on every load and by main.ts, which writes board.json from it. No protocol is named here.
-//   laneOf · forward, testValue, testOdds · launchOdds · bootstrap, rangeHonesty, calibration
 (function (root) {
  'use strict';
 
@@ -15,7 +14,7 @@
  var LANES = [
   { key: 'rank.watch', short: 'watchlist', tone: 'green' }, { key: 'rank.offlist', short: 'off the list', tone: 'blue' },
   { key: 'rank.early', short: 'early', tone: 'amber' }, { key: 'token.priced', short: 'token, priced', tone: 'slate' },
-  { key: 'token.nocap', short: 'token, no cap', tone: 'slate' }, { key: 'aside.category', short: 'aside: custody', tone: 'red' },
+  { key: 'token.nocap', short: 'token, no cap', tone: 'slate' }, { key: 'aside.category', short: 'aside: category', tone: 'red' },
   { key: 'aside.product', short: 'aside: staking', tone: 'red' }, { key: 'aside.version', short: 'aside: release', tone: 'red' }
  ];
 

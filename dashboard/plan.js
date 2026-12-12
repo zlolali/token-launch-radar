@@ -10,7 +10,7 @@
  'Ethereum 4.5,Bitcoin 1.2,Tron 0.4,Binance 0.05,Solana 0.01,Sui 0.01,Stellar 0.001,Bittensor 0.02,Base 0.01,Arbitrum 0.02,Optimism 0.01,Unichain 0.005,Linea 0.005,Mantle 0.002,Scroll 0.002,BOB 0.002,Ink 0.002,zkSync Era 0.01,Polygon 0.005,Avalanche 0.02,Berachain 0.02,Monad 0.01,Hyperliquid L1 0.01,Plasma 0.005,Sonic 0.01,Sei 0.001,Flare 0.005,Katana 0.01,Arc 0.01,Plume Mainnet 0.02,Robinhood Chain 0.05'.split(',').forEach((c) => { var at = c.lastIndexOf(' '); GAS[c.slice(0, at)] = +c.slice(at + 1); });
  function gasOf(chain) { return GAS[chain] != null ? GAS[chain] : 0.15; }
 
- // a protocol's category picks a family: an action, a second one, a weekly one, and what moving a dollar costs
+ // a protocol's category picks a family: actions and what moving a dollar costs
  var FAMILIES = [
   ['lend|cdp|collateral', 'Supply {plan} of a major stablecoin to {name} on {chain} and leave it there', 'Borrow a third of it back and repay the same day, then once more: a supply, a borrow and a repay each count', 'a supply, a borrow or a repay', 0],
   ['derivative|basis|leveraged|farm', 'Deposit {plan} as margin on {name} on {chain} and open one small, hedged position', 'Open and close one position a day for a week, both directions: volume is what a margin desk counts', 'a position opened and closed', 0.0006],
@@ -29,7 +29,7 @@
  var GROUPS = /\B(?=(\d{3})+(?!\d))/g;
  /** $1,234,567 with plain grouping: every browser prints the same. */
  function money(n, cents) { return '$' + (cents ? n.toFixed(n < 0.1 ? 3 : 2) : String(Math.round(n)).replace(GROUPS, ',')); }
- var pct = (x) => Math.round(x * 100) + '%';
+ var pct = (x) => (x < 0.01 ? (x * 100).toFixed(1) : Math.round(x * 100)) + '%';
  var runFor = (days) => days === null ? 'an unrecorded time' : days < 60 ? days + ' days' : days < 365 ? Math.round(days / 30.44) + ' months' : (days / 365).toFixed(1) + ' years';
 
  /** Eight steps on the protocol's cheapest chain, each with its day, cost, minutes and transactions. */
@@ -44,7 +44,7 @@
    { when: 'day 1', what: fill(f.core) + '.', usd: B * f.fee + 2 * g, cost: fees(B * f.fee) + gas(2), time: '15 min', min: 15, tx: 2 },
    { when: 'day 2', what: fill(f.more) + '.', usd: B * f.fee / 2 + 3 * g, cost: fees(B * f.fee / 2) + gas(3), time: '10 min', min: 10, tx: 3 },
    { when: 'weeks 1–' + W, what: 'Make one qualifying action every week: ' + f.weekly + '. Check ' + p.name + '’s own page for a token announcement, and claim only from a link it publishes.', usd: W * week, cost: money(W * week, W * week < 1) + ' in all: ' + fees(B / 10 * f.fee) + gas(1) + ' a week', time: '18 min a week', min: 18 * W, tx: W },
-   { when: 'to week ' + W, what: 'Hold for all ' + W + ' weeks, the horizon of its ' + Math.round(row.odds * 100) + '% launch odds: ' + p.name + ' has run ' + runFor(p.age) + ' without a token. Not charged, and left out of the verdict: at ' + pct(CARRY) + ' the position would earn ' + money(B * CARRY * s.months / 12) + ' elsewhere.', usd: 0, cost: z + ' committed, not spent', time: W + ' weeks', min: 0, tx: 0 },
+   { when: 'to week ' + W, what: 'Hold for all ' + W + ' weeks, the horizon of its ' + pct(row.odds) + ' launch odds: ' + p.name + ' has run ' + runFor(p.age) + ' without a token. Not charged, and left out of the verdict: at ' + pct(CARRY) + ' the position would earn ' + money(B * CARRY * s.months / 12) + ' elsewhere.', usd: 0, cost: z + ' committed, not spent', time: W + ' weeks', min: 0, tx: 0 },
    { when: 'at launch', what: 'When a launch is announced, claim, and write down the wallet, the dates and every transaction hash.', usd: 2 * g, cost: gas(2), time: '15 min', min: 15, tx: 2 },
    { when: 'after', what: 'Unwind the position and bridge home; stay longer only if its odds still say so.', usd: B * (f.fee + BRIDGE) + 2 * g, cost: money(B * (f.fee + BRIDGE)) + ' of fees and ' + gas(2), time: '15 min', min: 15, tx: 2 }
   ];
