@@ -159,7 +159,7 @@ function forward(terms, list, test, label) {
   return { kept: kept, rows: rows, score: cur };
 }
 
-/** The typical miss: exp of the median |log error|, so no few tokens set it. */
+ /** The typical miss: exp of the median |log error|, so no few tokens set it. */
  function missFactor(errors) { return exp(median(errors.map(abs))); }
 
  /** Leave-one-out over every comp, and walk-forward: the tokens listed earlier price those listed later. */
@@ -175,7 +175,7 @@ function forward(terms, list, test, label) {
  }
 
 /* the odds */
-function oddsStats(train) {
+ function oddsStats(train) {
   var by = {}, lt10 = mean(train, (p) => p.lt10), clock = mean(train, (p) => p.clock), lch = mean(train, (p) => p.lch);
   train.forEach(function (p) { var v = by[p.cat] = by[p.cat] || [0, 0]; v[0]++; v[1] += p.token ? 1 : 0; });
   return {
@@ -192,7 +192,7 @@ function oddsStats(train) {
   if (use.chains) x.push(p.lch - st.lch);
   if (use.growth) x.push(p.growth100);
   if (use.bend) x.push(Math.pow(cl - st.clock, 2));
- if (use.family) x.push(p.family - st.family);
+   if (use.family) x.push(p.family - st.family);
   if (use.noise) x.push(p.noise);
   return x;
  }
@@ -234,14 +234,14 @@ function oddsStats(train) {
  }
 
  /** Five bands of the out-of-fold chance, and how many of each recorded a token. */
-function calibration(peers, saidP) {
+ function calibration(peers, saidP) {
   return [0, 0.2, 0.4, 0.6, 0.8].map(function (lo) {
     var inBand = peers.map((p, j) => ({ p: p, said: saidP[j] })).filter((x) => x.said >= lo && x.said < lo + 0.21);
     return { n: inBand.length, said: mean(inBand, (x) => x.said), real: mean(inBand, (x) => x.p.token ? 1 : 0) };
   });
 }
 
-/** The chance a protocol records a token in the next `days`, having gone `age` days without one. */
+ /** The chance a protocol records a token in the next `days`, having gone `age` days without one. */
  function launchOdds(fit, p, days) {
   if (!fit.use.clock) return clamp(fit.pred(p), 0.001, 0.999); // no clock in the fit: time cannot sharpen the odds
   var now = fit.pred(p, p.ageFit), later = fit.pred(p, p.ageFit + days);

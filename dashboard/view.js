@@ -15,7 +15,7 @@ var td = (v, c) => '<td class="r num ' + (c || '') + '">' + v + '</td>';
 var tiny = (s, c) => '<span class="tiny' + (c ? ' ' + c : '') + '">' + s + '</span>';
 var tag = (l) => '<span class="tag ' + l.tone + '">' + l.short + '</span>';
 var LO = Math.log(Math.min(...R.rows.map((r) => r.low))), HI = Math.log(Math.max(...R.rows.map((r) => r.high))), at = (v) => ((Math.log(v) - LO) / (HI - LO) * 56 + 1).toFixed(1);
-var signed = (x, d) => (x < 0 ? '−' : '+') + Math.abs(x).toFixed(d);
+var signed = (x, d) => (Math.abs(x).toFixed(d) * 1 ? (x < 0 ? '−' : '+') : '') + Math.abs(x).toFixed(d);
 var ratio = (a, b) => (a / b).toFixed(a / b < 0.1 ? 3 : 2) + '×';
 var DASH = '<span class="mute">—</span>';
 var kpi = (a, b, c) => '<div class="kpi"><div class="lab">' + a + '</div><div class="big num">' + b + '</div><div class="sub">' + c + '</div></div>';
@@ -41,7 +41,7 @@ function keep(r, f) {
  var p = r.p;
  return (!f.lane || p.lane === f.lane) && !(f.ver && (!r.e || r.e.verdict !== f.ver)) && !(f.cat && p.cat !== f.cat) && !(f.chain && p.chains.indexOf(f.chain) < 0) && !(f.q && (p.name + ' ' + p.slug).toLowerCase().indexOf(f.q.trim().toLowerCase()) < 0);
 }
-// the slug decides ties, so no two rows trade places between draws
+// the slug decides ties between equal rows
 function sorted(list, k, dir) {
  var f = KEY[k], text = list.length > 0 && typeof f(list[0]) === 'string';
  return list.slice().sort((a, b) => ((text ? (f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : 0) : f(a) - f(b)) * dir || (a.p.slug < b.p.slug ? -1 : 1)));
@@ -89,7 +89,7 @@ function drawEvidence() {
   <table class="terms"><tr><th>tried in order</th><th class="r">value<br>leave-out · walk</th><th class="r">odds<br>ten-fold · walk</th></tr>
   <tr class="base"><td>none: flat multiple, base rate</td>${cell(v.rows[0], 2)}${cell(o.rows[0], 3)}</tr>
   ${['size', 'clock', 'category', 'chains', 'growth', 'bend', 'family', 'age', 'noise'].map((k) => `<tr><td>+ ${(vk[k] || ok[k]).label}</td>${cell(vk[k], 2)}${cell(ok[k], 3)}</tr>`).join('')}</table>
-  <p class="footnote">Lower is better. The week fell for ${v.fell} of the ${R.counts.comps} tokens; both tests dropped their 7-day change from the worth, and the odds keep it.</p></div>
+  <p class="footnote">Lower is better. The week fell for ${v.fell} of the ${R.counts.comps} tokens; their 7-day change lowered the miss by less than the 1% both tests ask, and the odds keep it.</p></div>
   <div class="panel"><h2>What the printed ranges and odds are worth</h2>
   <p class="footnote">Each token that trades is left out and banded by the others: real caps land in ${pct(R.honesty.middleHalf)} of the printed middle halves, which claim 50, and ${pct(R.honesty.wide)} of the wide ranges, which claim 80. The size curve’s slope, ${v.slope.toFixed(2)}, runs from ${v.slopeLo.toFixed(2)} to ${v.slopeHi.toFixed(2)} over 200 refits.</p>
   <table class="terms"><tr><th>the chance the fit gave, out of fold</th>${R.calib.map((c) => `<td class="r num">${pct(c.said)}</td>`).join('')}</tr><tr><th>peers that then had a token</th>${R.calib.map((c) => `<td class="r num">${pct(c.real)}</td>`).join('')}</tr><tr><th>peers</th>${R.calib.map((c) => `<td class="r num">${c.n}</td>`).join('')}</tr></table>
@@ -97,11 +97,11 @@ function drawEvidence() {
 }
 // what the page proves about itself
 function selfTests() {
- var board = M.toBoard(R, P), n = R.protocols.length, list = R.rows.map((r) => Object.assign({}, r, { e: P.economics(r, DEF) }));
+ var board = M.toBoard(R, P), fp = M.boardFingerprint(board), n = R.protocols.length, list = R.rows.map((r) => Object.assign({}, r, { e: P.economics(r, DEF) }));
  var order = (k) => { var a = sorted(list, k, 1); return a.every((r, i) => !i || KEY[k](a[i - 1]) <= KEY[k](r)); };
  var kept = [{ q: 'a' }, { cat: R.rows[0].p.cat }, { chain: R.rows[0].p.chains[0] }, { lane: 'rank.watch' }, { ver: 'FARM' }].map((f) => list.filter((r) => keep(r, f)).length);
  return [
-  [`board.json rebuilt here · fingerprint ${M.boardFingerprint(board)}`, M.boardFingerprint(board) === window.BOARD_FINGERPRINT],
+  [`board.json rebuilt here · fingerprint ${fp}`, fp === window.BOARD_FINGERPRINT],
   [`ranks 1–${board.length} in order, values never rise`, board.every((r, i) => r.rank === i + 1 && (!i || r.implied_value_usd <= board[i - 1].implied_value_usd))],
   ['every value = what a launch is worth × its odds', R.rows.every((r) => Math.abs(r.implied - r.valueIf * r.odds) < 1)],
   [`watchlist ${R.counts.watch} of ${S.watchlist.length} ranked`, S.watchlist.every((s) => ROW[s])],
@@ -138,7 +138,7 @@ function syncBar() { qa('.tab').forEach((t) => t.setAttribute('aria-selected', S
 function drawSandbox() {
  var range = (name, min, max, step, label, shown) => `<label>${label} <input type="range" min="${min}" max="${max}" step="${step}" value="${state[name]}" data-set="${name}"> <b class="num" data-for="${name}">${shown}</b></label>`;
  $('sandbox').hidden = state.tab !== 'board';
- $('sandbox').innerHTML = `<b>Farm sandbox</b>` + range('position', 1000, 100000, 1000, 'Position', cash(state.position)) + range('share', 0.02, 0.2, 0.01, 'Drop to users', pct(state.share)) + range('wage', 5, 100, 5, 'Wage', cash(state.wage) + '/h') + `<span class="tiny wide">Net an hour: the implied value × the drop to users × the position ÷ the ${pct(DEF.farmers)} of the TVL farmers hold, less the plan’s costs, by its hours.</span>`;
+ $('sandbox').innerHTML = `<b>Farm sandbox</b>` + range('position', 1000, 100000, 1000, 'Position', cash(state.position)) + range('share', 0.02, 0.2, 0.01, 'Drop to users', pct(state.share)) + range('wage', 5, 100, 5, 'Wage', cash(state.wage) + '/h') + `<span class="tiny wide">Net an hour: the implied value × the drop to users × the position ÷ the ${pct(DEF.farmers)} of the TVL farmers hold, less the plan’s costs, by its hours. SKIP loses, MARGINAL pays under the wage, FARM clears it.</span>`;
 }
 function saveRows(json) {
  var a = document.createElement('a'), trs = [...document.querySelectorAll('.grid tr')], text = (c) => c.innerText.replace(/\s+/g, ' ').trim(), head = [...trs[0].children].map((c) => text(c).replace(/ [▴▾]$/, '')), rows = trs.slice(1).filter((tr) => !tr.classList.contains('empty')).map((tr) => [...tr.children].map(text));
@@ -174,16 +174,16 @@ function drawView() {
 }
 
 var find = (slug) => ROW[slug] || ledger().filter((r) => r.p.slug === slug)[0];
-/** One row through both fits, term by term; the parts come intercept first. */
+/** One row through both fits, term by term. */
 function worked(r, h) {
- var v = R.value, o = R.odds, p = r.p, a = p.ageFit, sum = (x) => x.reduce((t, y) => t + y, 0), d = r.odds < 0.01 ? 2 : 1, now = pct(o.fit.pred(p, a), d), later = pct(o.fit.pred(p, a + h), d);
+ var v = R.value, o = R.odds, p = r.p, a = p.ageFit, sum = (x) => x.reduce((t, y) => t + y, 0), now = pct(o.fit.pred(p, a), 2), later = pct(o.fit.pred(p, a + h), 2);
  var line = (x, c) => x.rows.filter((t) => t.key && x.kept[t.key]).map((t, i) => signed(c[i + 1], 2) + ' ' + t.label).join(' · ');
  var vp = v.fit.parts(p), op = o.fit.parts(p, a), op2 = o.fit.parts(p, a + h), held = r.odds <= 0.001; // the model's floor
  return `<h3>How the implied value is worked out, term by term</h3><p class="working">value if it launches <b>${usd(r.valueIf)}</b> = e^(${signed(vp[0], 2)} start · ${line(v, vp)} = ${signed(sum(vp), 2)})</p>
   <p class="working">chance in 12 months <b>${pct(r.odds)}</b> ${held ? `is held at its floor of ${pct(r.odds)}, the fit giving it no more over the year` : `= (${later} − ${now}) ÷ (1 − ${now})`};<br>P ${now} → ${later} = σ(${signed(op[0], 2)} start · ${line(o, op)} = ${signed(sum(op), 2)} → ${signed(sum(op2), 2)})</p>
   <p class="working">implied value <b>${usd(r.implied)}</b> · middle half ${usd(r.low)} to ${usd(r.high)} · rank range ${r.band.rankLo}–${r.band.rankHi}</p>`;
 }
-// a protocol's detail view: its plan, then its value worked out
+// a protocol's detail view
 function drawerHtml(r) {
  if (!r) return '';
  var p = r.p, l = LANE[r.lane], s = settings(), e = r.rank ? P.economics(r, s) : null, print = Math.exp(R.value.fit.pred(p));
