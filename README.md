@@ -28,10 +28,10 @@ The model lives in the dashboard (`dashboard/model.js`, `dashboard/plan.js`) and
 
 `dashboard/index.html` opens with a guide to its own source by the five things a radar is judged on, then loads `data.js` (the snapshot and the fingerprint) and four files of its own: `model.js`, `plan.js`, `view.js` and `ledger.css`. No framework and no network.
 
-- **Cover**: a sentence that states the ranking (what a launch would be worth × the chance it launches); six cards with the model's own record, the plans that pay and the watchlist's 40 of 40; every protocol accounted for, with the largest ones set aside named in a red callout and the reason a board that puts any of them in its first rows, or counts a watchlist past 40, is not a working radar; a line of ten checks the page runs on itself before it draws; and three panels: how one row gets its implied value (the formula, the first row through it, and how net an hour and its three verdicts are worked out), every term tried against both tests, and what the printed ranges and odds are worth.
+- **Cover**: a sentence that states the ranking (what a launch would be worth × the chance it launches); six cards with the model's own record, the plans that pay and the watchlist's 40 of 40; every protocol accounted for, with the largest ones set aside named in a red callout and the reason a board that puts any of them in its first rows, or counts a watchlist past 40, is not a working radar; a line of ten checks the page runs on itself before it draws; and three panels: how one row gets its implied value (the formula, the first row through it, and how net an hour and its three verdicts are worked out), every term tried against both tests, and what the printed ranges and odds are worth. The panels fold away at the click of `Evidence`, so the board can be read table first.
 - **Three tabs**: `Board` (198 ranked), `Tokens` (416 whose token already trades, each comparable showing what the curve prints against its real cap) and `Set aside` (144, each with its reason).
 - **Table**: TVL, 7-day change, time with no token, launch odds with a bar as long as each, value if launched, implied value with its middle half drawn as a whisker, and one column with the plan's verdict, net an hour, steps, chain, weeks, hours and cost. Every header sorts; name, category and chain filter; lane pills and verdict chips keep the rows they name; `CSV` saves the table on screen, sorted and filtered as it stands.
-- **Detail**: a protocol's plan as a table (when, what to do, cost, time) with its totals in transactions, dollars and hours; whether it pays at five positions; then its implied value worked out term by term, each term with the figure it read, and the tokens nearest in size.
+- **Detail**: a protocol's plan as a table (when, what to do, cost, time) with its totals in transactions, dollars and hours; whether it pays at five positions; then its implied value worked out term by term, each term with the figure it read.
 - **Farm sandbox**: the position, the drop to users and the wage re-price every plan; `board.json` always holds the 12-month board at the defaults.
 - Every choice lives in the URL, so a filtered view or a detail view can be linked.
 
@@ -51,7 +51,7 @@ dashboard/plan.js       farm plans and their economics
 dashboard/view.js       the page and the checks it runs on itself
 dashboard/ledger.css    the page's palette and layout
 vendor/makefun-board.ts the dossier library the kit ships
-screenshots/            the board, a detail view, the watchlist alone, and the plans that pay on Ethereum, best first
+screenshots/            the board with its evidence panels folded, a detail view, the watchlist alone, and the plans that pay on Ethereum, best first
 ```
 ```
 

@@ -22,7 +22,7 @@ var kpi = (a, b, c) => '<div class="kpi"><div class="lab">' + a + '</div><div cl
 var why = { 'aside.category': (p) => p.cat.toLowerCase(), 'aside.product': () => 'a staking product', 'aside.version': () => 'a versioned release' };
 
 /* state, kept in the URL */
-var state = { tab: 'board', q: '', cat: '', chain: '', lane: '', ver: '', sort: '', dir: 1, detail: '', position: DEF.position, share: DEF.share, wage: DEF.wage }, HOME = Object.assign({}, state);
+var state = { tab: 'board', q: '', cat: '', chain: '', lane: '', ver: '', sort: '', dir: 1, detail: '', position: DEF.position, share: DEF.share, wage: DEF.wage, evidence: 1 }, HOME = Object.assign({}, state);
 var settings = () => ({ position: state.position, share: state.share, farmers: DEF.farmers, wage: state.wage, months: DEF.months });
 function readUrl() { var p = new URLSearchParams(location.search), k, v; for (k in state) { v = p.get(k); if (v !== null) state[k] = typeof state[k] === 'number' ? (isNaN(+v) ? state[k] : +v) : v; } if (!HEAD[state.tab]) state.tab = 'board'; if (state.sort && !KEY[state.sort]) state.sort = ''; }
 function writeUrl() { var p = new URLSearchParams(), k; for (k in state) if (String(state[k]) !== String(HOME[k])) p.set(k, state[k]); try { history.replaceState(null, '', location.pathname + (p + '' ? '?' + p : '')); } catch (e) {} }
@@ -63,7 +63,7 @@ function drawKpis() {
   kpi('Range honesty', `${pct(R.honesty.middleHalf)} · ${pct(R.honesty.wide)}`, 'of real caps land in the printed middle half · wide range') +
   kpi('Terms kept: value · odds', `${kept(v)} of ${v.rows.length - 2} · ${kept(o)} of ${o.rows.length - 2}`, 'a term must lower the miss twice; ' + (controlFails() ? 'the noise control fails both' : 'the noise control does not fail')) +
   kpi('Pays the wage', `${t.FARM || 0} of ${c.ranked}`, `${t.MARGINAL || 0} marginal and ${t.SKIP || 0} skip after costs, on a ${cash(state.position)} position`) +
-  kpi('Watchlist', `${c.watch} of ${S.watchlist.length}`, `ranked, among ${c.ranked} protocols that record no token`);
+  kpi('Watchlist', `${c.watch} of ${S.watchlist.length}`, `ranked among the ${c.ranked} that record no token`);
 }
 function acctHtml() {
  var c = R.counts, ft = R.flatTop;
@@ -74,6 +74,7 @@ function acctHtml() {
 }
 var terms = (list, kept, coef, sep) => { var i = 0; return list.filter((r) => r.key && kept[r.key]).map((r) => { var v = coef[++i]; return (v < 0 ? '− ' : '+ ') + Math.abs(v).toFixed(Math.abs(v) < 1 ? 3 : 2) + ' × ' + r.label; }).join(sep || ' '); };
 function drawEvidence() {
+ $('strip').hidden = !state.evidence;
  var v = R.value, o = R.odds, b = v.fit.b, w = o.fit.w, h = Math.round(DEF.months * 30.44), tone = { kept: 'ok', dropped: 'mute', fails: 'bad', passes: 'bad' };
  var vk = byKey(v.rows), ok = byKey(o.rows), cell = (r, d) => r ? `<td class="r num">${r.loo.toFixed(d)}${tiny(' · ' + r.wf.toFixed(d))}<i class="${tone[r.verdict] || ''}">${r.verdict}</i></td>` : '<td class="r mute">—</td>';
  $('strip').innerHTML =
@@ -125,7 +126,7 @@ function drawBar() {
  R.protocols.forEach((p) => { cats[p.cat] = 1; p.chains.forEach((c) => { chains[c] = 1; }); });
  var opt = (kind, obj) => `<select data-set="${kind}"><option value="">${kind === 'cat' ? 'All categories' : 'All chains'}</option>${Object.keys(obj).sort().map((k) => `<option${k === state[kind] ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select>`;
  $('bar').innerHTML = [['board', 'Board', R.counts.ranked], ['token', 'Tokens', R.counts.token], ['aside', 'Set aside', R.counts.aside]].map((t) => `<span class="tab" data-act="tab" data-tab="${t[0]}">${t[1]} <b>${t[2]}</b></span>`).join('') +
-  `<input type="search" placeholder="Search" data-set="q" value="${esc(state.q)}">${opt('cat', cats)}${opt('chain', chains)}<span class="spacer"></span><button class="btn" data-act="save">CSV</button><button class="btn" data-act="reset">Reset</button>`;
+  `<input type="search" placeholder="Search" data-set="q" value="${esc(state.q)}">${opt('cat', cats)}${opt('chain', chains)}<span class="spacer"></span><button class="btn" data-act="evidence">Evidence: ${state.evidence ? 'on' : 'off'}</button><button class="btn" data-act="save">CSV</button><button class="btn" data-act="reset">Reset</button>`;
 }
 function syncBar() { qa('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.getAttribute('data-tab') === state.tab))); }
 // the farm sandbox: position, drop and wage re-price every plan; board.json is untouched
@@ -182,7 +183,7 @@ function worked(r, h) {
  return `<h3>How the implied value is worked out, term by term</h3><p class="working">value if it launches <b>${usd(r.valueIf)}</b>, in logs<br>${vp.map((c, i) => line(c, i, v, () => `ln TVL ${p.lt.toFixed(2)}`)).join('<br>')}<br>${signed(sum(vp), 2)} = e^${sum(vp).toFixed(2)}</p>
   <p class="working">chance it launches, in log odds · now → in 12 months<br>${op.map((c, i) => line(c, i, o, (t) => saw[t.key] || 'the clock, squared')).join('<br>')}<br>${signed(sum(op), 2)} → ${signed(sum(op2), 2)} = P ${now} → ${later}</p>
   <p class="working">chance in 12 months <b>${pct(r.odds)}</b> = (${later} − ${now}) ÷ (1 − ${now})<br>implied value <b>${usd(r.implied)}</b> · middle half ${usd(r.low)} to ${usd(r.high)} · rank range ${r.band.rankLo}–${r.band.rankHi}</p>
-  <h3>Nearest in size among the tokens that trade</h3><p class="note">${R.comps.slice().sort((x, y) => Math.abs(x.lt - p.lt) - Math.abs(y.lt - p.lt)).slice(0, 3).map((c) => `${esc(c.name)}: ${usd(c.tvl)} of TVL, a cap of ${usd(c.cap)}, ${ratio(c.cap, c.tvl)}`).join(' · ')}</p>`;
+</p>`;
 }
 // a protocol's detail view: its plan with every cost and time and whether it pays, then its value worked out
 function drawerHtml(r) {
@@ -211,6 +212,7 @@ document.addEventListener('click', function (ev) {
  else if (act === 'lane') { k = t.getAttribute('data-lane'); state.tab = k.slice(0, 5) === 'rank.' ? 'board' : k.slice(0, 5); state.lane = k; }
  else if (act === 'sort') { k = t.getAttribute('data-key'); state.dir = state.sort === k ? -state.dir : k === 'name' ? 1 : -1; state.sort = k; }
  else if (act === 'close') state.detail = '';
+ else if (act === 'evidence') { state.evidence = state.evidence ? 0 : 1; drawBar(); }
  else if (act === 'save') saveRows();
  else if (act === 'reset') { state = Object.assign({}, HOME); drawBar(); }
  draw(); writeUrl();
