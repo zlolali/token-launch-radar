@@ -19,14 +19,10 @@
  var PRODUCT_WORD = /\b(wrapped|staked|staking)\b/i;
 
  var LANES = [
-  { key: 'rank.watch', short: 'watchlist', tone: 'green', label: 'Ranked: on the watchlist' },
-  { key: 'rank.offlist', short: 'off the list', tone: 'blue', label: 'Ranked: off the list' },
-  { key: 'rank.early', short: 'early', tone: 'amber', label: 'Ranked: early, under the floor' },
-  { key: 'token.priced', short: 'token, priced', tone: 'slate', label: 'Token already trades: with a market cap' },
-  { key: 'token.nocap', short: 'token, no cap', tone: 'slate', label: 'Token already trades: no cap on record' },
-  { key: 'aside.category', short: 'aside: custody', tone: 'red', label: 'Set aside: bridge, staking or exchange custody' },
-  { key: 'aside.product', short: 'aside: staking', tone: 'red', label: 'Set aside: a staking product by name' },
-  { key: 'aside.version', short: 'aside: release', tone: 'red', label: 'Set aside: a versioned release' }
+  { key: 'rank.watch', short: 'watchlist', tone: 'green' }, { key: 'rank.offlist', short: 'off the list', tone: 'blue' },
+  { key: 'rank.early', short: 'early', tone: 'amber' }, { key: 'token.priced', short: 'token, priced', tone: 'slate' },
+  { key: 'token.nocap', short: 'token, no cap', tone: 'slate' }, { key: 'aside.category', short: 'aside: custody', tone: 'red' },
+  { key: 'aside.product', short: 'aside: staking', tone: 'red' }, { key: 'aside.version', short: 'aside: release', tone: 'red' }
  ];
 
  function laneOf(p, snapshot) {
@@ -174,7 +170,7 @@
    for (j = k; j < Math.min(k + 10, known.length); j++) wf.push(known[j].ly - fit.pred(known[j]));
   }
   sorted = loo.slice().sort(numeric);
-  return { loo: missFactor(loo), wf: missFactor(wf), near: mean(loo, (e) => abs(e) <= log(3)), noise: { r10: quantile(sorted, 0.1), r25: quantile(sorted, 0.25), r75: quantile(sorted, 0.75), r90: quantile(sorted, 0.9) } };
+  return { loo: missFactor(loo), wf: missFactor(wf), noise: { r10: quantile(sorted, 0.1), r25: quantile(sorted, 0.25), r75: quantile(sorted, 0.75), r90: quantile(sorted, 0.9) } };
  }
 
  function forwardValue(comps) {
@@ -196,7 +192,7 @@
   var by = {}, lt10 = mean(train, (p) => p.lt10), clock = mean(train, (p) => p.clock), lch = mean(train, (p) => p.lch);
   train.forEach(function (p) { var v = by[p.cat] = by[p.cat] || [0, 0]; v[0]++; v[1] += p.token ? 1 : 0; });
   return {
-   lt10: lt10, clock: clock, lch: lch, rate: mean(train, (p) => p.token ? 1 : 0),
+   lt10: lt10, clock: clock, lch: lch, family: mean(train, (p) => p.family), rate: mean(train, (p) => p.token ? 1 : 0),
    catShare: function (cat) { var v = by[cat]; return v ? (v[1] + 2.5) / (v[0] + 5) : 0.5; } // a category's token share, pulled toward one half
   };
  }
@@ -209,6 +205,7 @@
   if (use.chains) x.push(p.lch - st.lch);
   if (use.growth) x.push(p.growth100);
   if (use.bend) x.push(Math.pow(cl - st.clock, 2));
+ if (use.family) x.push(p.family - st.family);
   if (use.noise) x.push(p.noise);
   return x;
  }
@@ -228,6 +225,7 @@
   { key: 'chains', label: 'chain count' },
   { key: 'growth', label: '7-day TVL growth' },
   { key: 'bend', label: 'the clock, bent' },
+  { key: 'family', label: 'family already records a token' },
   { key: 'noise', label: 'noise', control: true }
  ];
 
@@ -302,7 +300,7 @@
   var h = fingerprint(p.slug), noise = ((parseInt(h.slice(0, 6), 16) % 2000) / 1000) - 1; // the control term: a coin flip tied to the slug
   return {
    slug: p.slug, name: p.name, cat: p.category || 'Uncategorised', chains: p.chains || [], tvl: p.tvl_usd, cap: cap, age: age,
-   token: p.gecko_id !== null || p.symbol !== null || cap !== null, symbol: p.symbol, growth: typeof p.change_7d === 'number' ? p.change_7d : null,
+   token: p.gecko_id !== null || p.symbol !== null || cap !== null, growth: typeof p.change_7d === 'number' ? p.change_7d : null,
    onWatchlist: snapshot.watchlist.indexOf(p.slug) >= 0, noise: noise, lt: log(p.tvl_usd), lt10: log(p.tvl_usd) / log(10), lch: log(1 + (p.chains || []).length),
    growth100: clamp(typeof p.change_7d === 'number' ? p.change_7d : 0, -60, 120) / 100
   };
@@ -311,6 +309,9 @@
  function build(snapshot) {
   var protocols = snapshot.protocols.map((p) => normalize(p, snapshot));
   protocols.forEach(function (p) { p.lane = laneOf(p, snapshot); });
+ // a protocol's family: the standalone protocols recording a token that share its name's first word. Nothing is typed here
+ var firstWord = (name) => name.toLowerCase().split(/[^a-z0-9]+/)[0];
+ protocols.forEach(function (p) { var w = firstWord(p.name); p.family = log(1 + protocols.filter((q) => q !== p && q.token && standalone(q) && firstWord(q.name) === w).length); });
   var lanes = LANES.map(function (l) {
    var members = protocols.filter((p) => p.lane === l.key).sort((a, b) => b.tvl - a.tvl);
    return Object.assign({}, l, { n: members.length });
@@ -358,8 +359,7 @@
   return R.rows.map(function (row) {
    var e = plan.economics(row, settings || plan.DEFAULTS), p = row.p;
    return {
-    rank: row.rank, slug: p.slug, name: p.name, category: p.cat, chains: p.chains, tvl_usd: p.tvl, change_7d: p.growth, age_days: p.age,
-    lane: row.lane, watchlist: p.onWatchlist, implied_value_usd: Math.max(1, Math.round(row.implied)), value_if_launched_usd: Math.round(row.valueIf),
+    rank: row.rank, slug: p.slug, name: p.name, implied_value_usd: Math.max(1, Math.round(row.implied)), value_if_launched_usd: Math.round(row.valueIf),
     odds_12m: Math.round(row.odds * 1e4) / 1e4, band: { p25: Math.round(row.low), p75: Math.round(row.high), rank_lo: row.band.rankLo, rank_hi: row.band.rankHi },
     farm_steps: plan.farmSteps(row, e),
     farm: { plan_usd: Math.round(e.planUsd), fees_usd: Math.round(e.fees * 100) / 100, hours: Math.round(e.hours * 10) / 10, gross_usd: Math.round(e.gross * 100) / 100, net_usd: Math.round(e.net * 100) / 100, net_per_hour_usd: Math.round(e.netPerHour * 100) / 100, verdict: e.verdict }
