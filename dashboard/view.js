@@ -5,11 +5,11 @@ var M = window.LaunchLedgerModel, P = window.LaunchLedgerPlan, S = window.SNAPSH
 R.lanes.forEach((l) => { LANE[l.key] = l; });
 R.rows.forEach((r) => { ROW[r.p.slug] = r; });
 var esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-var usd = (n) => { var a = Math.abs(n); return (n < 0 ? '−' : '') + '$' + (a >= 1e9 ? (a / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (a / 1e6).toFixed(1) + 'M' : a >= 1e3 ? Math.round(a / 1e3) + 'K' : a.toFixed(2)); };
+var usd = (n) => { var a = Math.abs(n); return (n < 0 ? '−' : '') + '$' + (a >= 1e9 ? (a / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (a / 1e6).toFixed(1) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(a < 9950 ? 2 : a < 99500 ? 1 : 0) + 'K' : a.toFixed(2)); };
 var cash = (n) => (n < 0 ? '−' : '') + '$' + Math.abs(n).toFixed(Math.abs(n) < 100 ? 2 : 0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 var cost = (n) => P.money(n, n < 1); // cents only under a dollar
-var pct = (x, d) => (x * 100).toFixed(d || 0) + '%';
-var growth = (n) => n === null ? 'unreported' : (n < 0 ? '−' : '+') + Math.abs(n).toFixed(1) + '%';
+var pct = (x, d) => (x * 100).toFixed(d || (x < 0.01 ? 1 : 0)) + '%';
+var growth = (n) => n === null ? 'unreported' : (n < -0.05 ? '−' : n > 0.05 ? '+' : '') + Math.abs(n).toFixed(1) + '%';
 var age = (a) => a === null ? 'unrecorded' : a < 60 ? a + 'd' : a < 365 ? Math.round(a / 30.4) + 'mo' : (a / 365).toFixed(1).replace('.0', '') + 'y';
 var td = (v, c) => '<td class="r num ' + (c || '') + '">' + v + '</td>';
 var tiny = (s, c) => '<span class="tiny' + (c ? ' ' + c : '') + '">' + s + '</span>';
@@ -73,7 +73,7 @@ function acctHtml() {
   <div class="pills">${R.lanes.map((l) => `<span class="pill ${l.tone}${state.lane === l.key ? ' on' : ''}" data-act="lane" data-lane="${l.key}"><i></i>${l.short} <b>${l.n}</b></span>`).join('')}</div>
   <p class="callout"><b>Never ranked: ${c.aside} set aside:</b> ${top.map((p) => `${esc(p.name)} (${why[p.lane](p)}) ${usd(p.tvl)}`).join(' · ')} and ${c.aside - top.length} more, all left out by the snapshot’s watchlist rule. <b>Ranked by TVL alone, ${ft.aside} of the first ${ft.n} that record no token would be these.</b> <b>A board that puts any of them in its first rows, or counts a watchlist past the snapshot’s ${S.watchlist.length}, ranks what already trades as pre-token: not a working radar.</b></p></div>${curve()}</div>`;
 }
-// the size curve as a picture: the tokens that trade, and the fit the board prints a worth from
+// the size curve: the tokens that trade, and the fit the board uses
 function curve() {
  var b = R.value.fit.b, s = R.value.fit.st, L = Math.LN10, x = (v) => (8 + (v - 6.6) * 84).toFixed(1), y = (v) => (112 - (v - 4.7) * 23).toFixed(1), f = (v) => y((b[0] + b[1] * (v * L - s.lt)) / L);
  if (!b) return '';
@@ -85,7 +85,7 @@ function drawEvidence() {
  var v = R.value, o = R.odds, tone = { kept: 'ok', dropped: 'mute', fails: 'bad', passes: 'bad' };
  var vk = byKey(v.rows), ok = byKey(o.rows), cell = (r, d) => r ? `<td class="r num">${r.loo.toFixed(d)}${tiny(' · ' + r.wf.toFixed(d))}<i class="${tone[r.verdict] || ''}">${r.verdict}</i></td>` : '<td class="r mute">—</td>';
  $('strip').innerHTML =
-  `  <div class="panel"><h2>A term stays only if it lowers the miss twice</h2>
+  `  <div class="panel"><h2>A term stays only if it lowers the miss twice, by 1% at least</h2>
   <table class="terms"><tr><th>tried in order</th><th class="r">value<br>leave-out · walk</th><th class="r">odds<br>ten-fold · walk</th></tr>
   <tr class="base"><td>none: flat multiple, base rate</td>${cell(v.rows[0], 2)}${cell(o.rows[0], 3)}</tr>
   ${['size', 'clock', 'category', 'chains', 'growth', 'bend', 'family', 'age', 'noise'].map((k) => `<tr><td>+ ${(vk[k] || ok[k]).label}</td>${cell(vk[k], 2)}${cell(ok[k], 3)}</tr>`).join('')}</table>
@@ -95,7 +95,7 @@ function drawEvidence() {
   <table class="terms"><tr><th>the chance the fit gave, out of fold</th>${R.calib.map((c) => `<td class="r num">${pct(c.said)}</td>`).join('')}</tr><tr><th>peers that then had a token</th>${R.calib.map((c) => `<td class="r num">${pct(c.real)}</td>`).join('')}</tr><tr><th>peers</th>${R.calib.map((c) => `<td class="r num">${c.n}</td>`).join('')}</tr></table>
   <p class="footnote">Each peer was scored by a fit that had not seen it: no band is off by more than ${pct(Math.max(...R.calib.map((x) => Math.abs(x.real - x.said))))}.</p></div>`;
 }
-// what the page proves about itself: its checks line
+// what the page proves about itself
 function selfTests() {
  var board = M.toBoard(R, P), n = R.protocols.length, list = R.rows.map((r) => Object.assign({}, r, { e: P.economics(r, DEF) }));
  var order = (k) => { var a = sorted(list, k, 1); return a.every((r, i) => !i || KEY[k](a[i - 1]) <= KEY[k](r)); };
@@ -113,10 +113,10 @@ function selfTests() {
   ['no exchange, bridge, staking product or release is ranked', R.rows.every((r) => !r.p.token && M.standalone(r.p))]
  ];
 }
-// the model in one breath, on the cover in every state: worth × chance, each as it was fitted
+// the model in one breath, on the cover in every state
 function law() {
  var v = R.value, o = R.odds, b = v.fit.b, w = o.fit.w, r = R.rows[0];
- return `<p class="law"><b>Implied value = what a launch would be worth × the chance it launches.</b> Worth = <i>${b ? `e^(${signed(b[0], 2)} ${terms(v.rows, v.kept, b)})` : `TVL × ${Math.exp(v.fit.st.flat).toFixed(2)}`}</i>, fitted on the ${R.counts.comps} tokens that trade. Chance = <i>(P(age + 365d) − P(age)) ÷ (1 − P(age))</i>, with <i>P =${w ? ` σ(${signed(w[0], 2)} ${terms(o.rows, o.kept, w)})` : ` the base rate, ${pct(o.fit.st.rate)}`}</i>, fitted on ${R.peers.length} peers. First row: ${usd(r.valueIf)} × ${pct(r.odds)} = <b>${usd(r.implied)}</b>.</p>`;
+ return `<p class="law"><b>Implied value = what a launch would be worth × the chance it launches.</b> Worth = <i>${b ? `e^(${signed(b[0], 2)} ${terms(v.rows, v.kept, b)})` : `TVL × ${Math.exp(v.fit.st.flat).toFixed(2)}`}</i>, fitted on the ${R.counts.comps} tokens that trade. Chance = <i>(P(age + 365d) − P(age)) ÷ (1 − P(age))</i>, with <i>P =${w ? ` σ(${signed(w[0], 2)} ${terms(o.rows, o.kept, w)})` : ` the base rate, ${pct(o.fit.st.rate)}`}</i>, fitted on ${R.peers.length} peers. First row: ${usd(r.valueIf)} × ${pct(r.odds, 1)} = <b>${usd(r.implied)}</b>.</p>`;
 }
 var TESTS;
 function drawCover() {
@@ -140,10 +140,9 @@ function drawSandbox() {
  $('sandbox').hidden = state.tab !== 'board';
  $('sandbox').innerHTML = `<b>Farm sandbox</b>` + range('position', 1000, 100000, 1000, 'Position', cash(state.position)) + range('share', 0.02, 0.2, 0.01, 'Drop to users', pct(state.share)) + range('wage', 5, 100, 5, 'Wage', cash(state.wage) + '/h') + `<span class="tiny wide">Net an hour: the implied value × the drop to users × the position ÷ the ${pct(DEF.farmers)} of the TVL farmers hold, less the plan’s costs, by its hours.</span>`;
 }
-// the table on screen, as CSV or as JSON
 function saveRows(json) {
  var a = document.createElement('a'), trs = [...document.querySelectorAll('.grid tr')], text = (c) => c.innerText.replace(/\s+/g, ' ').trim(), head = [...trs[0].children].map((c) => text(c).replace(/ [▴▾]$/, '')), rows = trs.slice(1).filter((tr) => !tr.classList.contains('empty')).map((tr) => [...tr.children].map(text));
- a.href = URL.createObjectURL(new Blob([json ? JSON.stringify(rows.map((r) => Object.fromEntries(r.map((v, i) => [head[i], v])))) : [head].concat(rows).map((r) => r.map((v) => '"' + v + '"').join(',')).join('\n')], { type: 'text/' + (json ? 'json' : 'csv') }));
+ a.href = URL.createObjectURL(new Blob([json ? JSON.stringify(rows.map((r) => Object.fromEntries(r.map((v, i) => [head[i], v])))) : [head].concat(rows).map((r) => r.map((v) => '"' + v + '"').join(',')).join('\n')], { type: json ? 'application/json' : 'text/csv' }));
  a.download = 'launch-ledger.' + (json ? 'json' : 'csv'); document.body.appendChild(a); a.click(); a.remove();
 }
 
@@ -160,7 +159,7 @@ function cell(r, i) {
  else print = tiny(p.token ? '' : why[p.lane](p));
  return `<tr data-act="row" data-slug="${p.slug}"><td class="r num">${r.rank ? `<b>${r.rank}</b><br>${tiny('range ' + r.band.rankLo + '–' + r.band.rankHi)}` : i + 1}</td>
   <td><b>${esc(p.name)}</b> ${tag(LANE[p.lane])}<br>${tiny(esc(p.cat) + (p.chains.length ? ' · ' + esc(c0) + (ch.length > 1 ? ' +' + (ch.length - 1) : '') : ''))}</td>
-  ${td(usd(p.tvl))}${td(growth(p.growth), p.growth === null ? 'mute' : p.growth < 0 ? 'down' : 'up')}${td(age(p.age))}
+  ${td(usd(p.tvl))}${td(growth(p.growth), p.growth === null ? 'mute' : p.growth < -0.05 ? 'down' : p.growth > 0.05 ? 'up' : '')}${td(age(p.age))}
   ${r.rank ? `<td class="r num" style="background:linear-gradient(to left,#c9e8df ${Math.round(r.odds * 100)}%,transparent 0) right center/100% 44% no-repeat">${pct(r.odds)}</td>` : td(p.token ? (p.cap ? ratio(p.cap, p.tvl) : DASH) : LANE[p.lane].short)}
   ${td(r.rank ? usd(r.valueIf) : p.cap ? usd(p.cap) : DASH)}${r.rank || state.tab === 'aside' ? td(print) : ''}
   ${r.rank ? td(`<span class="v ${e.verdict}">${e.verdict}</span> <span class="${e.netPerHour < 0 ? 'down' : ''}">${cash(e.netPerHour)}/h</span><br>${tiny(`<b>${e.steps.length} steps</b> · ${e.chain} · ${e.weeks} wk · ${e.hours.toFixed(1)} h · ${cost(e.costs)}`)}`) : ''}
@@ -175,16 +174,16 @@ function drawView() {
 }
 
 var find = (slug) => ROW[slug] || ledger().filter((r) => r.p.slug === slug)[0];
-/** One row through both fits: each term it kept, with what it added; the parts come intercept first. */
+/** One row through both fits, term by term; the parts come intercept first. */
 function worked(r, h) {
- var v = R.value, o = R.odds, p = r.p, a = p.ageFit, sum = (x) => x.reduce((t, y) => t + y, 0), now = pct(o.fit.pred(p, a), 1), later = pct(o.fit.pred(p, a + h), 1);
+ var v = R.value, o = R.odds, p = r.p, a = p.ageFit, sum = (x) => x.reduce((t, y) => t + y, 0), d = r.odds < 0.01 ? 2 : 1, now = pct(o.fit.pred(p, a), d), later = pct(o.fit.pred(p, a + h), d);
  var line = (x, c) => x.rows.filter((t) => t.key && x.kept[t.key]).map((t, i) => signed(c[i + 1], 2) + ' ' + t.label).join(' · ');
- var vp = v.fit.parts(p), op = o.fit.parts(p, a), op2 = o.fit.parts(p, a + h), flip = o.fit.pred(p, a + h) < o.fit.pred(p, a);
+ var vp = v.fit.parts(p), op = o.fit.parts(p, a), op2 = o.fit.parts(p, a + h), held = r.odds <= 0.001; // the model's floor
  return `<h3>How the implied value is worked out, term by term</h3><p class="working">value if it launches <b>${usd(r.valueIf)}</b> = e^(${signed(vp[0], 2)} start · ${line(v, vp)} = ${signed(sum(vp), 2)})</p>
-  <p class="working">chance in 12 months <b>${pct(r.odds)}</b> ${flip ? `is held at its floor of ${pct(r.odds, 1)}, the bent clock turning P back over the year` : `= (${later} − ${now}) ÷ (1 − ${now})`};<br>P ${now} → ${later} = σ(${signed(op[0], 2)} start · ${line(o, op)} = ${signed(sum(op), 2)} → ${signed(sum(op2), 2)})</p>
+  <p class="working">chance in 12 months <b>${pct(r.odds)}</b> ${held ? `is held at its floor of ${pct(r.odds)}, the fit giving it no more over the year` : `= (${later} − ${now}) ÷ (1 − ${now})`};<br>P ${now} → ${later} = σ(${signed(op[0], 2)} start · ${line(o, op)} = ${signed(sum(op), 2)} → ${signed(sum(op2), 2)})</p>
   <p class="working">implied value <b>${usd(r.implied)}</b> · middle half ${usd(r.low)} to ${usd(r.high)} · rank range ${r.band.rankLo}–${r.band.rankHi}</p>`;
 }
-// a protocol's detail view: its plan and whether it pays, then its value worked out
+// a protocol's detail view: its plan, then its value worked out
 function drawerHtml(r) {
  if (!r) return '';
  var p = r.p, l = LANE[r.lane], s = settings(), e = r.rank ? P.economics(r, s) : null, print = Math.exp(R.value.fit.pred(p));
