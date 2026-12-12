@@ -10,31 +10,30 @@ The model lives in the dashboard (`dashboard/model.js`, `dashboard/plan.js`) and
 
 ## The model
 
-**Lanes.** `laneOf` puts each of the snapshot's 758 protocols in exactly one lane: 198 are ranked (40 on the watchlist, 20 more that clear the floor, 138 early ones under it), 416 already record a token, and 144 are set aside as a bridge, a staking product, an exchange or a later release. The rules read category and name patterns only; no protocol is named in the code.
+**Lanes.** `laneOf` puts each of the snapshot's 758 protocols in exactly one lane: 198 are ranked (40 on the watchlist, 20 more that clear the floor, 138 early ones under it), 416 already record a token, and 144 are set aside as an exchange, a bridge, a staking product or a later release, which is what the snapshot's own watchlist rule does with them. The rules read category and name patterns only; no protocol is named in the code. Ranked by TVL alone, 17 of the first 20 protocols that record no token would be the ones set aside.
 
 **Peers and comparables.** A ranked protocol is compared with what it could become: the 442 standalone protocols that are ranked or already record a token. The 92 of them whose token has a market cap are the only records that can price a launch.
 
-**Value if it launches.** Log market cap regressed on size, with more terms offered one at a time (category effect, chain count, 7-day TVL growth, age). A term is kept only if it lowers the typical miss in both a leave-one-out test and a walk-forward test, by a hundredth at least. On this snapshot only the size curve survives (cap ∝ TVL^0.39): the median miss falls from ×4.65 to ×3.27, and from ×4.52 to ×2.11 walk-forward. A median, because a few tokens sit far from any curve.
+**Value if it launches.** Log market cap regressed on size, with more terms offered one at a time (category effect, chain count, 7-day TVL growth, age). A term is kept only if it lowers the typical miss in both a leave-one-out test and a walk-forward test, by a hundredth at least. On this snapshot only the size curve survives (cap ∝ TVL^0.39): the median miss falls from ×4.65 to ×3.27, and from ×4.52 to ×2.11 walk-forward. A median, because a few tokens sit far from any curve. Over 200 refits on resampled tokens the curve's slope runs from 0.25 to 0.54, and the page says so.
 
-**The chance it launches.** A logistic fit on the peers: does a protocol record a token, given how long it has run without one (the clock), its size, its category's token share, its chain count, its 7-day growth, the clock's bend, and whether a family of its name already records a token (the first word of its name, matched against the snapshot's own protocols that record a token). The same discipline applies, scored by ten-fold out-of-fold Brier and a walk-forward Brier. Six of the eight terms tried are kept: 0.184 against 0.248 for the base rate alone, 0.175 against 0.288 walk-forward, AUC 0.79, and 71% of peers called right where the base rate calls 55%. The 12-month chance is the clock's: `(P(age + 365d) − P(age)) ÷ (1 − P(age))`.
+**The chance it launches.** A logistic fit on the peers: does a protocol record a token, given how long it has run without one (the clock), its size, its category's token share, its chain count, its 7-day growth, the clock's bend, and whether a family of its name already records a token (the first word of its name, matched against the snapshot's own protocols that record a token). The same discipline applies, scored by ten-fold out-of-fold Brier and a walk-forward Brier. Six of the seven terms tried are kept: 0.184 against 0.248 for the base rate alone, 0.175 against 0.288 walk-forward. Out of fold, the odds mean what they say: peers the fit scored near 31% had a token 42% of the time, and no band of them is off by more than 11 points. The 12-month chance is the clock's: `(P(age + 365d) − P(age)) ÷ (1 − P(age))`. The clock itself is printed: 31% of the peers with under 90 days on record have a token, 86% of those past three years.
 
 **Control.** A noise term derived from the slug's hash is offered to both fits. It must fail both tests, and on this snapshot it does.
 
 **Implied value and its range.** `implied value = value if it launches × chance it launches`. Every row carries a range rather than a point: the fit's residuals, refit 200 times over resampled peers, plus each token left out and banded by the others. The page prints how often real caps land inside those bands (47% in the middle half, 77% in the wide one) rather than claiming a certainty the data does not have.
 
-**Farm plans.** A protocol's category picks a family of actions; its chains pick the cheapest one to act on, from what a transaction costs on 31 named chains. Each row gets eight steps, each with its day, its cost and its time, and an economics line: plan size, what the launch would return, fees, hours, and a verdict against a wage: `FARM`, `MARGINAL` or `SKIP`. At the default plan (0.1% of TVL, 8% of the launch for users less a 10% haircut, a $15 wage) 24 of the 198 rows pay the wage.
+**Farm plans.** A protocol's category picks a family of actions; its chains pick the cheapest one to act on, from what a transaction costs on 31 named chains. Each row gets eight steps, from a fresh wallet to the unwind, and each step says the dollars it moves, its fees and gas, its minutes and its transactions; `economics` totals them and asks whether the plan pays. What a launch would drop on the position is the implied value times the share that goes to users, times the position's share of what farmers are taken to hold. At the defaults (a $10,000 position, 8% to users, farmers holding a quarter of the TVL, a $15 wage, 52 weeks) 48 of the 198 rows pay the wage, 105 pay under it and 45 lose money. The interest the position would earn elsewhere is named in the plan and not charged. A sandbox re-prices every plan at another position, drop or wage, and each protocol's detail view shows its verdict at five positions from $1,000 to $100,000.
 
 ## The page
 
-`dashboard/index.html` loads `data.js` (the snapshot and the fingerprint) and four files of its own: `model.js`, `plan.js`, `view.js` and `ledger.css`. No framework and no network.
+`dashboard/index.html` opens with a guide to its own source by the five things a radar is judged on, then loads `data.js` (the snapshot and the fingerprint) and four files of its own: `model.js`, `plan.js`, `view.js` and `ledger.css`. No framework and no network.
 
-- **Cover**: five cards with the model's own record, then the lanes as one bar with the largest set-aside protocols named, a line of checks the page computes about itself, and three panels: the formula term by term with the clock beneath it, every term tried against both tests, and the size curve drawn over the 92 tokens it is fitted on.
-- **Three tabs**: `Board` (198 ranked), `Tokens` (416 whose token already trades, each showing what the curve prints against its real cap) and `Set aside` (144, each with its reason).
-- **Table**: TVL, 7-day change, time with no token, launch odds, value if launched, implied value with its range and net an hour. Every header sorts; name, category and chain filter; verdict chips keep the rows that pay.
-- **Detail**: each protocol's drawer works its implied value out term by term, shows the figure every term read and the tokens nearest in size, then the eight steps as a table (when, what to do, cost, time) and the economics at the reader's settings.
-- **Pins and compare**: tick rows and press `Compare`: the pinned rows are shown together with the best figure in each column shaded.
-- **Farm sandbox**: the horizon, the plan size and the wage re-price and re-rank the board live; `board.json` always holds the 12-month board at the default plan.
-- Every choice lives in the URL, so a filtered view, a detail view or a comparison can be linked.
+- **Cover**: five cards with the model's own record; every protocol accounted for, with the largest ones set aside named and the reason a board that ranks them, or counts a watchlist past 40, is not a working radar; a line of nine checks the page runs on itself before it draws; and three panels: how one row gets its implied value (the formula, the first row through it, the clock, and how net an hour and its three verdicts are worked out), every term tried against both tests, and what the printed ranges and odds are worth.
+- **Three tabs**: `Board` (198 ranked), `Tokens` (416 whose token already trades, each comparable showing what the curve prints against its real cap) and `Set aside` (144, each with its reason).
+- **Table**: TVL, 7-day change, time with no token, launch odds, value if launched, implied value with its middle half drawn as a whisker, net an hour, and the plan's steps, chain, weeks, hours and cost. Every header sorts; name, category and chain filter; verdict chips keep the rows that pay.
+- **Detail**: a protocol's plan as a table (when, what to do, cost, time) with its totals in transactions, dollars and hours; whether it pays at five positions; then its implied value worked out term by term, each term with the figure it read, and the tokens nearest in size.
+- **Farm sandbox**: the position, the drop to users and the wage re-price every plan; `board.json` always holds the 12-month board at the defaults.
+- Every choice lives in the URL, so a filtered view or a detail view can be linked.
 
 ## Run it
 
@@ -46,12 +45,14 @@ Node.js 22.18 or later, standard library only. The program writes `board.json`, 
 
 ```
 main.ts                 reads the snapshot, runs the model, writes the output
-dashboard/model.js      lanes, the two fits and their tests, ranges, board.json's rows
+dashboard/index.html    the page's frame and a guide to its source
+dashboard/model.js      lanes, the two fits and their tests, ranges, the calibration, board.json's rows
 dashboard/plan.js       farm plans and their economics
-dashboard/view.js       the page
+dashboard/view.js       the page and the checks it runs on itself
 dashboard/ledger.css    the page's palette and layout
 vendor/makefun-board.ts the dossier library the kit ships
-screenshots/            the board, a detail view, a filtered view and a comparison
+screenshots/            the board, a detail view, a filtered view and the tokens that already trade
+```
 ```
 
 A protocol on the board records no token on DefiLlama: that is the record, never proof. The implied value is the model's own estimate from that record, not a market price and not a promise of an airdrop. Nothing here is advice.

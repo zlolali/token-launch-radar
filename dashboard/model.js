@@ -1,16 +1,11 @@
-// Launch Ledger's model, run in this page on every load and by main.ts: the same bytes write board.json.
-// No protocol is named here: slug, name and category come from the snapshot.
-//   laneOf        every protocol into exactly one lane, for one stated reason
-//   forwardValue  what a launch would be worth; a term stays only if it lowers the miss twice (leave-one-out,
-//                 walk-forward), the miss a median so no few tokens set it
-//   forwardOdds   the chance a protocol records a token, the same discipline scored by Brier
-//   launchOdds    the clock: P(token between age a and a + h | none at age a)
-//   bootstrap     refits of both fits, so every row carries a range; rangeHonesty asks whether ranges hold
+// Launch Ledger's model, run in this page on every load and by main.ts, which writes board.json from it. No protocol is named here.
+//   laneOf one lane per protocol · forwardValue what a launch is worth · forwardOdds the chance of a token · launchOdds the clock ·
+//   bootstrap a range per row · rangeHonesty whether those ranges hold · calibration whether the odds mean what they say
 (function (root) {
  'use strict';
 
- var DAY = 86400000, CATEGORY_SHRINK = 8, BOOTSTRAP = 200, FOLDS = 10, EDGE = 0.01; // EDGE: a term must lower the miss twice by this share, or it is noise
- var SEED = 20261114; // the snapshot's date: the resamples come out the same on every load
+ var DAY = 86400000, CATEGORY_SHRINK = 8, BOOTSTRAP = 200, FOLDS = 10, EDGE = 0.01; // EDGE: a term must lower the miss twice by this share
+ var SEED = 20261114; // the snapshot's date, so the resamples repeat
 
 /* lanes */
 
@@ -97,13 +92,7 @@
  }
 
  function brier(y, p) { var t = 0, i; for (i = 0; i < y.length; i++) t += (p[i] - y[i]) * (p[i] - y[i]); return y.length ? t / y.length : 0; }
- function auc(y, p) {
-  var wins = 0, pairs = 0, i, j;
-  for (i = 0; i < y.length; i++) if (y[i]) for (j = 0; j < y.length; j++) if (!y[j]) { pairs++; wins += p[i] > p[j] ? 1 : p[i] === p[j] ? 0.5 : 0; }
-  return pairs ? wins / pairs : 0.5;
- }
-
- /** mulberry32: the same seed gives the same resamples in every browser and in Node. */
+ /** mulberry32: the same seed, the same resamples in every browser and in Node. */
  function rng(seed) {
   return function () {
    seed = (seed + 0x6d2b79f5) | 0;
@@ -141,7 +130,7 @@
   if (use.noise) x.push(c.noise);
   return x;
  }
- /** With no term kept this is the flat median multiple; otherwise log cap on the kept terms. */
+ /** No term kept: the flat median multiple. */
  function fitValue(train, use) {
   var st = valueStats(train), empty = !VALUE_TERMS.some((t) => use[t.key]);
   if (empty) return { st: st, b: null, pred: (c) => c.lt + st.flat };
@@ -170,7 +159,7 @@
    for (j = k; j < Math.min(k + 10, known.length); j++) wf.push(known[j].ly - fit.pred(known[j]));
   }
   sorted = loo.slice().sort(numeric);
-  return { loo: missFactor(loo), wf: missFactor(wf), noise: { r10: quantile(sorted, 0.1), r25: quantile(sorted, 0.25), r75: quantile(sorted, 0.75), r90: quantile(sorted, 0.9) } };
+  return { loo: missFactor(loo), wf: missFactor(wf), noise: { r25: quantile(sorted, 0.25), r75: quantile(sorted, 0.75) } };
  }
 
  function forwardValue(comps) {
@@ -210,7 +199,7 @@
   return x;
  }
  var at = (age) => age === undefined ? undefined : log(1 + age) / log(10);
- /** With no term kept this is the base rate; otherwise a logistic fit on the kept terms. */
+ /** No term kept: the base rate. */
  function fitOdds(train, use) {
   var st = oddsStats(train), empty = !ODDS_TERMS.some((t) => use[t.key]);
   if (empty) return { st: st, w: null, use: use, pred: () => st.rate };
@@ -231,7 +220,7 @@
 
  /** Ten-fold out of fold, and walk-forward: peers listed earlier price those listed later. */
  function testOdds(peers, use) {
-  var order = peers.slice().sort((a, b) => a.slug < b.slug ? -1 : 1), foldOf = {}, said = {}, y = peers.map((p) => p.token ? 1 : 0), f, tr, st, w, k, j, fit, wf = [], known = peers.filter((p) => p.age !== null).sort((a, b) => b.age - a.age);
+  var order = peers.slice().sort((a, b) => a.slug < b.slug ? -1 : 1), foldOf = {}, said = {}, saidP, y = peers.map((p) => p.token ? 1 : 0), f, tr, st, w, k, j, fit, wf = [], known = peers.filter((p) => p.age !== null).sort((a, b) => b.age - a.age);
   order.forEach(function (p, i) { foldOf[p.slug] = i % FOLDS; });
   for (f = 0; f < FOLDS; f++) {
    tr = order.filter((p) => foldOf[p.slug] !== f); st = oddsStats(tr);
@@ -242,22 +231,31 @@
    fit = fitOdds(known.slice(0, k), use);
    for (j = k; j < Math.min(k + 12, known.length); j++) wf.push(fit.pred(known[j]));
   }
-  return { oof: brier(y, peers.map((p) => said[p.slug])), auc: auc(y, peers.map((p) => said[p.slug])), right: mean(peers, (p) => (said[p.slug] > 0.5) === !!p.token), wf: brier(known.slice(known.length >> 1).map((p) => p.token ? 1 : 0), wf) };
+  saidP = peers.map((p) => said[p.slug]);
+ return { oof: brier(y, saidP), wf: brier(known.slice(known.length >> 1).map((p) => p.token ? 1 : 0), wf), saidP: saidP };
  }
 
  function forwardOdds(peers) {
   var kept = {}, rows = [], cur = testOdds(peers, kept), i, t, trial, res, ok;
-  rows.push({ label: 'base rate', oof: cur.oof, auc: cur.auc, right: cur.right, wf: cur.wf, verdict: 'baseline' });
+  rows.push({ label: 'base rate', oof: cur.oof, wf: cur.wf, verdict: 'baseline' });
   for (i = 0; i < ODDS_TERMS.length; i++) {
    t = ODDS_TERMS[i]; trial = Object.assign({}, kept); trial[t.key] = true; res = testOdds(peers, trial);
    ok = res.oof < cur.oof * (1 - EDGE) && res.wf < cur.wf * (1 - EDGE);
-   rows.push({ key: t.key, label: t.label, oof: res.oof, auc: res.auc, right: res.right, wf: res.wf, verdict: t.control ? (ok ? 'passes' : 'fails') : ok ? 'kept' : 'dropped' });
+   rows.push({ key: t.key, label: t.label, oof: res.oof, wf: res.wf, verdict: t.control ? (ok ? 'passes' : 'fails') : ok ? 'kept' : 'dropped' });
    if (ok && !t.control) { kept = trial; cur = res; }
   }
-  return { kept: kept, rows: rows, fit: fitOdds(peers, kept), score: cur };
+  return { kept: kept, rows: rows, fit: fitOdds(peers, kept), score: cur, saidP: cur.saidP };
  }
 
- /** The chance a protocol records a token in the next `days`, having gone `age` days without one. */
+ /** Five bands of the out-of-fold chance, and how many of each recorded a token. */
+function calibration(peers, saidP) {
+  return [0, 0.2, 0.4, 0.6, 0.8].map(function (lo) {
+    var inBand = peers.map((p, j) => ({ p: p, said: saidP[j] })).filter((x) => x.said >= lo && x.said < lo + 0.21);
+    return { n: inBand.length, said: mean(inBand, (x) => x.said), real: mean(inBand, (x) => x.p.token ? 1 : 0) };
+  });
+}
+
+/** The chance a protocol records a token in the next `days`, having gone `age` days without one. */
  function launchOdds(fit, p, days) {
   if (!fit.use.clock) return clamp(fit.pred(p), 0.001, 0.999); // no clock in the fit: time cannot sharpen the odds
   var now = fit.pred(p, p.ageFit), later = fit.pred(p, p.ageFit + days);
@@ -267,20 +265,24 @@
 /* ranges and honesty */
 
  function bootstrap(comps, peers, rows, value, odds, days) {
-  var random = rng(SEED), ranks = rows.map(() => []), chances = rows.map(() => []), b, fv, fo, v, order;
+  var random = rng(SEED), ranks = rows.map(() => []), chances = rows.map(() => []), slopes = [], b, fv, fo, v, order;
   for (b = 0; b < BOOTSTRAP; b++) {
    fv = fitValue(resample(comps, random), value.kept); fo = fitOdds(resample(peers, random), odds.kept);
+   if (fv.b) slopes.push(fv.b[1]);
    v = rows.map((row) => exp(fv.pred(row.p)) * launchOdds(fo, row.p, days));
    order = v.map((_, i) => i).sort((i, j) => v[j] - v[i] || (rows[i].p.slug < rows[j].p.slug ? -1 : 1));
    rows.forEach(function (row, i) { ranks[i].push(order.indexOf(i) + 1); chances[i].push(launchOdds(fo, row.p, days)); });
   }
-  return rows.map(function (_, i) {
+  slopes.sort(numeric);
+  var out = rows.map(function (_, i) {
    var r = ranks[i].sort(numeric), o = chances[i].sort(numeric);
    return { rankLo: Math.round(quantile(r, 0.1)), rankHi: Math.round(quantile(r, 0.9)), odds25: quantile(o, 0.25), odds75: quantile(o, 0.75) };
   });
+  out.slopeLo = quantile(slopes, 0.1); out.slopeHi = quantile(slopes, 0.9); // the size curve's slope over the refits
+  return out;
  }
 
- /** Each token is left out and banded by the others' residuals: the share of real caps inside is what the printed ranges can claim. */
+ /** Each token is left out and banded by the others' residuals: the share of real caps inside is what a range can claim. */
  function rangeHonesty(comps, use) {
   var insideHalf = 0, insideWide = 0;
   comps.forEach(function (c) {
@@ -309,15 +311,14 @@
  function build(snapshot) {
   var protocols = snapshot.protocols.map((p) => normalize(p, snapshot));
   protocols.forEach(function (p) { p.lane = laneOf(p, snapshot); });
- // a protocol's family: the standalone protocols recording a token that share its name's first word. Nothing is typed here
+ // a protocol's family: the standalone protocols recording a token that share its name's first word
  var firstWord = (name) => name.toLowerCase().split(/[^a-z0-9]+/)[0];
  protocols.forEach(function (p) { var w = firstWord(p.name); p.family = log(1 + protocols.filter((q) => q !== p && q.token && standalone(q) && firstWord(q.name) === w).length); });
   var lanes = LANES.map(function (l) {
    var members = protocols.filter((p) => p.lane === l.key).sort((a, b) => b.tvl - a.tvl);
    return Object.assign({}, l, { n: members.length });
   });
-  // peers are what a ranked protocol could become: the ranked, and the standalone that record a token;
-  // comps are the peers whose token has a market cap, the only records that can price a launch
+  // peers: the ranked and the standalone that record a token; comps: those with a market cap, the only records that can price a launch
   var peers = protocols.filter((p) => standalone(p) && (p.lane.slice(0, 5) === 'rank.' || p.token)), comps = peers.filter((p) => p.cap);
   var medianAge = median(peers.filter((p) => p.age !== null).map((p) => p.age));
   protocols.forEach(function (p) {
@@ -326,12 +327,14 @@
   });
 
   var value = forwardValue(comps), odds = forwardOdds(peers), days = 365;
-  comps.forEach((p) => { p.comp = true; }); // the page marks these in the ledger
+  comps.forEach((p) => { p.comp = true; }); // the page marks these
   var rows = protocols.filter((p) => p.lane.slice(0, 5) === 'rank.').map(function (p) {
    var worth = exp(value.fit.pred(p)), chance = launchOdds(odds.fit, p, days);
    return { p: p, lane: p.lane, valueIf: worth, odds: chance, implied: worth * chance };
   }).sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : 1));
   var bands = bootstrap(comps, peers, rows, value, odds, days), noise = value.noise;
+  value.slopeLo = bands.slopeLo; value.slopeHi = bands.slopeHi;
+  var noToken = protocols.filter((p) => !p.token).sort((a, b) => b.tvl - a.tvl).slice(0, 20);
   rows.forEach(function (row, i) {
    row.rank = i + 1; row.band = bands[i];
    row.low = row.valueIf * exp(noise.r25) * bands[i].odds25; row.high = row.valueIf * exp(noise.r75) * bands[i].odds75;
@@ -349,12 +352,13 @@
     all: protocols.length, ranked: rows.length, watch: lanes[0].n, offlist: lanes[1].n, early: lanes[2].n,
     token: lanes[3].n + lanes[4].n, priced: lanes[3].n, nocap: lanes[4].n, aside: lanes[5].n + lanes[6].n + lanes[7].n, comps: comps.length
    },
-   value: value, odds: odds,
-   honesty: rangeHonesty(comps, value.kept), clock: clockTable
+   value: value, odds: odds, calib: calibration(peers, odds.saidP),
+   honesty: rangeHonesty(comps, value.kept), clock: clockTable,
+   flatTop: { n: noToken.length, aside: noToken.filter((p) => p.lane.slice(0, 5) === 'aside').length } // what a board that ranks by TVL alone puts first
   };
  }
 
- /** board.json's rows, in board order; `plan` is plan.js, `settings` its defaults unless given. */
+ /** board.json's rows; `plan` is plan.js, `settings` its defaults unless given. */
  function toBoard(R, plan, settings) {
   return R.rows.map(function (row) {
    var e = plan.economics(row, settings || plan.DEFAULTS), p = row.p;
@@ -362,12 +366,12 @@
     rank: row.rank, slug: p.slug, name: p.name, implied_value_usd: Math.max(1, Math.round(row.implied)), value_if_launched_usd: Math.round(row.valueIf),
     odds_12m: Math.round(row.odds * 1e4) / 1e4, band: { p25: Math.round(row.low), p75: Math.round(row.high), rank_lo: row.band.rankLo, rank_hi: row.band.rankHi },
     farm_steps: plan.farmSteps(row, e),
-    farm: { plan_usd: Math.round(e.planUsd), fees_usd: Math.round(e.fees * 100) / 100, hours: Math.round(e.hours * 10) / 10, gross_usd: Math.round(e.gross * 100) / 100, net_usd: Math.round(e.net * 100) / 100, net_per_hour_usd: Math.round(e.netPerHour * 100) / 100, verdict: e.verdict }
+    farm: { position_usd: Math.round(e.planUsd), drop_usd: Math.round(e.drop * 100) / 100, costs_usd: Math.round(e.costs * 100) / 100, hours: Math.round(e.hours * 10) / 10, net_usd: Math.round(e.net * 100) / 100, net_per_hour_usd: Math.round(e.netPerHour * 100) / 100, verdict: e.verdict }
    };
   });
  }
 
- /** What the page and main.ts compare: eight hex digits over the board's ranks, slugs and values. */
+ /** What the page and main.ts compare: eight hex digits over ranks, slugs and values. */
  function boardFingerprint(board) {
   return fingerprint(board.map((r) => r.rank + '|' + r.slug + '|' + r.implied_value_usd + '|' + r.odds_12m + '|' + r.farm.verdict + '\n').join(''));
  }
