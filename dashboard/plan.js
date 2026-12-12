@@ -10,7 +10,7 @@
  'Ethereum 4.5,Bitcoin 1.2,Tron 0.4,Binance 0.05,Solana 0.01,Sui 0.01,Stellar 0.001,Bittensor 0.02,Base 0.01,Arbitrum 0.02,Optimism 0.01,Unichain 0.005,Linea 0.005,Mantle 0.002,Scroll 0.002,BOB 0.002,Ink 0.002,zkSync Era 0.01,Polygon 0.005,Avalanche 0.02,Berachain 0.02,Monad 0.01,Hyperliquid L1 0.01,Plasma 0.005,Sonic 0.01,Sei 0.001,Flare 0.005,Katana 0.01,Arc 0.01,Plume Mainnet 0.02,Robinhood Chain 0.05'.split(',').forEach((c) => { var at = c.lastIndexOf(' '); GAS[c.slice(0, at)] = +c.slice(at + 1); });
  function gasOf(chain) { return GAS[chain] != null ? GAS[chain] : 0.15; }
 
- /** A protocol's category picks a family: its action, a second one, a weekly one, and what moving a dollar through it costs. */
+ // a protocol's category picks a family: an action, a second one, a weekly one, and what moving a dollar costs
  var FAMILIES = [
   ['lend|cdp|collateral', 'Supply {plan} of a major stablecoin to {name} on {chain} and leave it there', 'Borrow a third of it back and repay the same day, then once more: a supply, a borrow and a repay each count', 'a supply, a borrow or a repay', 0],
   ['derivative|basis|leveraged|farm', 'Deposit {plan} as margin on {name} on {chain} and open one small, hedged position', 'Open and close one position a day for a week, both directions: volume is what a margin desk counts', 'a position opened and closed', 0.0006],
@@ -32,7 +32,7 @@
  var pct = (x) => Math.round(x * 100) + '%';
  var runFor = (days) => days === null ? 'an unrecorded time' : days < 60 ? days + ' days' : days < 365 ? Math.round(days / 30.44) + ' months' : (days / 365).toFixed(1) + ' years';
 
- /** Eight steps on the protocol's cheapest chain, each with its day, its cost in dollars and in words, its minutes and its transactions. */
+ /** Eight steps on the protocol's cheapest chain, each with its day, cost, minutes and transactions. */
  function plan(row, s) {
   var p = row.p, chains = p.chains.length ? p.chains : ['Ethereum'], chain = chains.slice().sort((a, b) => gasOf(a) - gasOf(b))[0], g = gasOf(chain), n = chains.length;
   var f = FAMILIES.filter((f) => f.test.test(p.cat))[0], B = s.position, W = Math.max(1, Math.round(s.months * 52 / 12)), z = money(B), week = B / 10 * f.fee + g;
@@ -53,7 +53,7 @@
  }
 
  /** Whether the plan pays: what a launch would drop on one position, against the plan's own costs and hours.
-  *  Farmers are taken to hold `farmers` of the TVL and to share the drop by what they hold. */
+  *  Farmers are taken to hold `farmers` of the TVL. */
  function economics(row, s) {
   var steps = plan(row, s), p = row.p, B = s.position, sum = (k) => steps.reduce((t, x) => t + x[k], 0);
   var costs = sum('usd'), hours = sum('min') / 60, drop = row.implied * s.share * B / (s.farmers * p.tvl), net = drop - costs, perHour = net / hours;

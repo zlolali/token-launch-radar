@@ -1,6 +1,6 @@
 // Launch Ledger's model, run in this page on every load and by main.ts, which writes board.json from it. No protocol is named here.
-//   laneOf one lane per protocol · forward, testValue and testOdds: a term at a time for the worth of a launch and for its chance · launchOdds the clock ·
-//   bootstrap a range per row · rangeHonesty whether those ranges hold · calibration whether the odds mean what they say
+//   laneOf one lane per protocol · forward, testValue, testOdds: a term at a time for worth and for chance · launchOdds the clock
+//   bootstrap a range per row · rangeHonesty and calibration: whether the ranges and the odds hold
 (function (root) {
  'use strict';
 
@@ -147,8 +147,8 @@
   { key: 'noise', label: 'noise', control: true }
  ];
 
- /** Forward selection: each term is tried on top of those kept and stays only if it lowers the miss in both held-out tests;
- *  test(list, use) answers { loo, wf }, the value's leave-one-out miss or the odds' ten-fold out-of-fold Brier. */
+ /** Forward selection: each term is tried on top of those kept and stays only if it lowers the miss in both held-out tests,
+ *  the value's leave-one-out miss or the odds' out-of-fold Brier. */
 function forward(terms, list, test, label) {
   var kept = {}, rows = [], cur = test(list, kept), i, t, trial, res, ok;
   rows.push({ label: label, loo: cur.loo, wf: cur.wf, verdict: 'baseline' });
@@ -270,7 +270,7 @@ function calibration(peers, saidP) {
   return out;
  }
 
- /** Each token is left out and banded by the others' residuals: the share of real caps inside is what a range can claim. */
+ // each token is left out and banded by the others' residuals: the share of real caps inside is what a range can claim
  function rangeHonesty(comps, use) {
   var insideHalf = 0, insideWide = 0;
   comps.forEach(function (c) {
