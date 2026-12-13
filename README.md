@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/token-radar-01/zlolali/token-launch-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/zlolali/token-launch-radar/reward.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-**Launch Ledger v10**: a token launch radar built from one sealed DefiLlama snapshot. It accounts for all 758 protocols in exactly one lane, ranks the 198 pre-token candidates by Huber-fitted launch worth × 12-month launch odds, and prices an 8-step farm plan after fees, gas and 5%/yr T-bill deposit carry with P25–P75 ranges, break-even drop % and minimum viable deposit.
+**Launch Ledger v10.1**: a token launch radar built from one sealed DefiLlama snapshot. It accounts for all 758 protocols in exactly one lane, ranks the 198 pre-token candidates by Huber-fitted launch worth × 12-month launch odds, and prices an 8-step farm plan after fees, gas and 5%/yr T-bill deposit carry with P25–P75 ranges, break-even drop % and minimum viable deposit.
 
 The model lives in `dashboard/` (`model.js`, `plan.js`) and runs twice from identical bytes: once in `main.ts` to write `board.json`, and again in the browser on every load. A printed FNV-1a checksum verifies that the live table matches `board.json`.
 
