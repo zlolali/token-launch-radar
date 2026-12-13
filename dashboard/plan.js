@@ -1,4 +1,4 @@
-// Launch Ledger v10 farm plans: 8 dated steps on cheapest chain, fees, gas, 5%/yr T-bill carry, P25-P75, break-even drop & min deposit.
+// Launch Ledger v10.1 farm plans: 8 dated steps on cheapest chain, fees, gas, 5%/yr T-bill carry, P25-P75, break-even drop & min deposit.
 (function(root){
 'use strict';
 var DEFAULTS={position:10000,share:.08,farmers:.25,wage:25,weeks:12,carry:.05},BRIDGE=.001,GAS={};
@@ -34,8 +34,8 @@ function plan(row,s,chainOv){
   {when:'day 0',what:'Fund it with '+z+' on '+chain+(n>1?', cheapest of its '+n+' chains':', its settlement chain')+'.',usd:B*BRIDGE+g,cost:money(B*BRIDGE)+' bridge + '+gas(1),time:'10 min',min:10,tx:1},
   {when:'day 1',what:fill(f.core)+'.',usd:B*f.fee+2*g,cost:fees(B*f.fee)+gas(2),time:'15 min',min:15,tx:2},
   {when:'day 2',what:fill(f.more)+'.',usd:B*f.fee/2+3*g,cost:fees(B*f.fee/2)+gas(3),time:'10 min',min:10,tx:3},
-  {when:'weeks 1–'+W,what:'Make one weekly touch: '+f.weekly+'. Verify official '+p.name+' announcements.',usd:W*wkUsd,cost:money(W*wkUsd,W*wkUsd<1)+' ('+fees(B/10*f.fee)+gas(1)+'/wk)',time:'10 min/wk',min:10*W,tx:W},
-  {when:'hold '+W+' wk',what:'Hold capital '+W+' weeks ('+p.name+' ran '+runFor(p.age)+' without a token; 12m odds '+pct(row.odds)+'). '+pct(cr)+'/yr T-bill carry charged into verdict.',usd:0,cost:money(carryUsd)+' carry hurdle',time:W+' weeks',min:0,tx:0},
+  {when:'weeks 1–'+W,what:'Make one weekly touch: '+f.weekly+'. Verify official '+p.name+' announcements.',usd:W*wkUsd,cost:money(W*wkUsd,W*wkUsd<100)+' ('+fees(B/10*f.fee)+gas(1)+'/wk)',time:'10 min/wk',min:10*W,tx:W},
+  {when:'hold '+W+' wk',what:'Hold capital '+W+' weeks ('+p.name+' ran '+runFor(p.age)+' without a token; 12m odds '+pct(row.odds)+'). '+pct(cr)+'/yr T-bill carry charged into verdict.',usd:0,cost:money(carryUsd,carryUsd<250)+' carry hurdle',time:W+' weeks',min:0,tx:0},
   {when:'at launch',what:'Claim only from the official published link and log all transaction hashes.',usd:2*g,cost:gas(2),time:'15 min',min:15,tx:2},
   {when:'after',what:'Unwind the position and bridge home unless updated odds still clear the hurdle.',usd:B*(f.fee+BRIDGE)+2*g,cost:money(B*(f.fee+BRIDGE))+' fees + '+gas(2),time:'15 min',min:15,tx:2}
  ];
