@@ -1,7 +1,7 @@
-// Launch Ledger v9 model: runs in browser on every load and in main.ts (writes board.json). No protocol is named here.
+// Launch Ledger v10 model: runs in browser on every load and in main.ts (writes board.json). No protocol is named here.
 (function (root) {
 'use strict';
-var DAY=864e5,BOOTSTRAP=200,FOLDS=10,EDGE=.01,ODDS_EDGE=.002,SEED=20261114,MIN_CAP=1e6,MIN_R=.02,MAX_R=20;
+var DAY=864e5,BOOTSTRAP=200,FOLDS=10,EDGE=.01,ODDS_EDGE=.002,SEED=20261114,MIN_CAP=1e6,MIN_R=.02,MAX_R=20,CAT_K=10,VAL_R=.01;
 var PROD={Bridge:1,'Canonical Bridge':1,'Liquid Staking':1,'Liquid Restaking':1,'Restaked BTC':1,CEX:1};
 var VER=/\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/,PWORD=/\b(wrapped|staked|staking)\b/i,YFAM=/(yield|curator|allocator|vault|farm|restak|staking pool)/i;
 var LANES=[{key:'rank.watch',short:'watchlist',tone:'green'},{key:'rank.offlist',short:'off the list',tone:'blue'},{key:'rank.early',short:'early',tone:'amber'},{key:'token.priced',short:'token, priced',tone:'slate'},{key:'token.nocap',short:'token, no cap',tone:'slate'},{key:'aside.category',short:'aside: category',tone:'red'},{key:'aside.product',short:'aside: staking',tone:'red'},{key:'aside.version',short:'aside: release',tone:'red'}];
@@ -17,57 +17,37 @@ var median=(a)=>{var s=a.slice().sort(num),m=s.length>>1;return s.length%2?s[m]:
 var quantile=(s,q)=>{var a=(s.length-1)*q,l=Math.floor(a);return s[l]+(s[Math.min(l+1,s.length-1)]-s[l])*(a-l);};
 var conformal=(s,l,h)=>({lo:s[Math.max(0,Math.floor((s.length+1)*l)-1)],hi:s[Math.min(s.length-1,Math.ceil((s.length+1)*h)-1)]});
 var dot=(a,b)=>{var t=0,i;for(i=0;i<a.length;i++)t+=a[i]*b[i];return t;},sigmoid=(z)=>1/(1+exp(-clamp(z,-30,30)));
-function solve(A,b){
- var n=b.length,g=A.map((r,i)=>r.concat([b[i]])),c,r,k,p,t,f;
- for(c=0;c<n;c++){p=c;for(r=c+1;r<n;r++)if(abs(g[r][c])>abs(g[p][c]))p=r;t=g[c];g[c]=g[p];g[p]=t;if(abs(g[c][c])<1e-12)continue;for(r=0;r<n;r++)if(r!==c){f=g[r][c]/g[c][c];if(f)for(k=c;k<=n;k++)g[r][k]-=f*g[c][k];}}
- return g.map((r,i)=>abs(r[i])<1e-12?0:r[n]/r[i]);
-}
-function wls(X,y,wts,ridge){
- var k=X[0].length,A=Array.from({length:k},()=>new Array(k).fill(0)),b=new Array(k).fill(0),a,c,i,wt;
- for(i=0;i<X.length;i++){wt=wts?wts[i]:1;for(a=0;a<k;a++){b[a]+=wt*y[i]*X[i][a];for(c=0;c<k;c++)A[a][c]+=wt*X[i][a]*X[i][c];}}
- for(a=1;a<k;a++)A[a][a]+=ridge;return solve(A,b);
-}
+function solve(A,b){var n=b.length,g=A.map((r,i)=>r.concat([b[i]])),c,r,k,p,t,f;for(c=0;c<n;c++){p=c;for(r=c+1;r<n;r++)if(abs(g[r][c])>abs(g[p][c]))p=r;t=g[c];g[c]=g[p];g[p]=t;if(abs(g[c][c])<1e-12)continue;for(r=0;r<n;r++)if(r!==c){f=g[r][c]/g[c][c];if(f)for(k=c;k<=n;k++)g[r][k]-=f*g[c][k];}}return g.map((r,i)=>abs(r[i])<1e-12?0:r[n]/r[i]);}
+function wls(X,y,wts,ridge){var k=X[0].length,A=Array.from({length:k},()=>new Array(k).fill(0)),b=new Array(k).fill(0),a,c,i,wt;for(i=0;i<X.length;i++){wt=wts?wts[i]:1;for(a=0;a<k;a++){b[a]+=wt*y[i]*X[i][a];for(c=0;c<k;c++)A[a][c]+=wt*X[i][a]*X[i][c];}}for(a=1;a<k;a++)A[a][a]+=ridge;return solve(A,b);}
 var ols=(X,y,r)=>wls(X,y,null,r);
-/** Huber IRLS robust M-estimator (delta=1.345) verifying OLS outlier stability. */
-function huber(X,y,ridge){
- var w=ols(X,y,ridge),it,res,s,nw;
- for(it=0;it<20;it++){res=X.map((x,i)=>y[i]-dot(w,x));s=Math.max(.1,1.4826*median(res.map(abs)));nw=wls(X,y,res.map((r)=>{var u=abs(r)/s;return u<=1.345?1:1.345/u;}),ridge);if(Math.max(...nw.map((v,j)=>abs(v-w[j])))<1e-7)return nw;w=nw;}
- return w;
-}
-function logit(X,y,ridge){
- var k=X[0].length,w=new Array(k).fill(0),g,H,a,c,i,p,r,d,st;
- for(st=0;st<30;st++){
-  g=new Array(k).fill(0);H=w.map(()=>new Array(k).fill(0));
-  for(i=0;i<X.length;i++){p=sigmoid(dot(w,X[i]));r=p-y[i];for(a=0;a<k;a++){g[a]+=r*X[i][a];for(c=0;c<k;c++)H[a][c]+=p*(1-p)*X[i][a]*X[i][c];}}
-  for(a=1;a<k;a++)H[a][a]+=ridge;d=solve(H,g.map((v)=>-v));w=w.map((v,j)=>v+d[j]);if(Math.max(...d.map(abs))<1e-8)break;
- }
- return w;
-}
+/** Huber IRLS robust M-estimator (delta=1.345), primary value estimator resisting outliers. */
+function huber(X,y,ridge){var w=ols(X,y,ridge),it,res,s,nw;for(it=0;it<20;it++){res=X.map((x,i)=>y[i]-dot(w,x));s=Math.max(.1,1.4826*median(res.map(abs)));nw=wls(X,y,res.map((r)=>{var u=abs(r)/s;return u<=1.345?1:1.345/u;}),ridge);if(Math.max(...nw.map((v,j)=>abs(v-w[j])))<1e-7)return nw;w=nw;}return w;}
+function logit(X,y,ridge){var k=X[0].length,w=new Array(k).fill(0),g,H,a,c,i,p,r,d,st;for(st=0;st<30;st++){g=new Array(k).fill(0);H=w.map(()=>new Array(k).fill(0));for(i=0;i<X.length;i++){p=sigmoid(dot(w,X[i]));r=p-y[i];for(a=0;a<k;a++){g[a]+=r*X[i][a];for(c=0;c<k;c++)H[a][c]+=p*(1-p)*X[i][a]*X[i][c];}}for(a=1;a<k;a++)H[a][a]+=ridge;d=solve(H,g.map((v)=>-v));w=w.map((v,j)=>v+d[j]);if(Math.max(...d.map(abs))<1e-8)break;}return w;}
 var brier=(y,p)=>mean(y.map((yi,i)=>(p[i]-yi)*(p[i]-yi)));
 function auc(y,p){var pos=0,neg=0,w=0,i,j;for(i=0;i<y.length;i++)y[i]?pos++:neg++;for(i=0;i<y.length;i++)if(y[i])for(j=0;j<y.length;j++)if(!y[j])w+=p[i]>p[j]?1:p[i]===p[j]?.5:0;return pos&&neg?w/(pos*neg):.5;}
 function rng(seed){return()=>{seed=(seed+0x6d2b79f5)|0;var t=Math.imul(seed^(seed>>>15),1|seed);t=(t+Math.imul(t^(t>>>7),61))^t;return((t^(t>>>14))>>>0)/4294967296;};}
 var resample=(rows,rnd)=>rows.map(()=>rows[Math.floor(rnd()*rows.length)]);
 function fingerprint(tx){var h=0x811c9dc5,i;for(i=0;i<tx.length;i++){h^=tx.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}return('0000000'+h.toString(16)).slice(-8);}
 
-/* value if a token launches */
-var VALUE_TERMS=[{key:'size',label:'size curve in log TVL'},{key:'category',label:'category residual, shrunk'},{key:'chains',label:'chain count'},{key:'growth',label:'7-day TVL growth'},{key:'age',label:'age in years'},{key:'noise',label:'placebo: slug hash',control:true},{key:'slugLen',label:'placebo: slug length',control:true}];
+/* value if a token launches (Huber IRLS + out-of-self Empirical-Bayes category shrinkage) */
+var VALUE_TERMS=[{key:'size',label:'size curve in log TVL'},{key:'category',label:'category residual, LOO-shrunk'},{key:'chains',label:'chain count'},{key:'growth',label:'7-day TVL growth'},{key:'age',label:'age in years'},{key:'noise',label:'placebo: slug hash',control:true},{key:'slugLen',label:'placebo: slug length',control:true}];
 function valueStats(tr){
- var lt=mean(tr,(c)=>c.lt),lch=mean(tr,(c)=>c.lch),by={},bw=ols(tr.map((c)=>[1,c.lt-lt]),tr.map((c)=>c.ly),.01);
- tr.forEach((c)=>{(by[c.cat]=by[c.cat]||[]).push(c.ly-(bw[0]+bw[1]*(c.lt-lt)));});
- return{lt:lt,lch:lch,flat:median(tr.map((c)=>c.ly-c.lt)),catOff:(cat)=>{var v=by[cat];return v?(v.length/(v.length+10))*mean(v):0;}};
+ var lt=mean(tr,(c)=>c.lt),lch=mean(tr,(c)=>c.lch),by={},bw=huber(tr.map((c)=>[1,c.lt-lt]),tr.map((c)=>c.ly),VAL_R);
+ tr.forEach((c)=>{var r=c.ly-(bw[0]+bw[1]*(c.lt-lt)),v=by[c.cat]=by[c.cat]||{n:0,s:0};v.n++;v.s+=r;});
+ return{lt:lt,lch:lch,bw:bw,flat:median(tr.map((c)=>c.ly-c.lt)),catOff:(c,self)=>{var v=by[c.cat];if(!v)return 0;if(self){var n=v.n-1;return n>0?(v.s-(c.ly-(bw[0]+bw[1]*(c.lt-lt))))/(n+CAT_K):0;}return v.s/(v.n+CAT_K);}};
 }
-function valueRow(c,st,use){var x=[1];if(use.size)x.push(c.lt-st.lt);if(use.category)x.push(st.catOff(c.cat));if(use.chains)x.push(c.lch-st.lch);if(use.growth)x.push(c.growth100);if(use.age)x.push(c.ageYears-1.5);if(use.noise)x.push(c.noise);if(use.slugLen)x.push(c.slugLen);return x;}
+function valueRow(c,st,use,self){var x=[1];if(use.size)x.push(c.lt-st.lt);if(use.category)x.push(st.catOff(c,self));if(use.chains)x.push(c.lch-st.lch);if(use.growth)x.push(c.growth100);if(use.age)x.push(c.ageYears-1.5);if(use.noise)x.push(c.noise);if(use.slugLen)x.push(c.slugLen);return x;}
 function fitValue(tr,use,rob){
- var st=valueStats(tr);if(!VALUE_TERMS.some((t)=>use[t.key]))return{st:st,b:null,pred:(c)=>c.lt+st.flat};
- var X=tr.map((c)=>valueRow(c,st,use)),y=tr.map((c)=>c.ly),b=rob?huber(X,y,.01):ols(X,y,.01);
- return{st:st,b:b,pred:(c)=>dot(b,valueRow(c,st,use)),parts:(c)=>valueRow(c,st,use).map((v,i)=>v*b[i])};
+ var st=valueStats(tr);if(!VALUE_TERMS.some((t)=>use[t.key]))return{st:st,b:null,pred:(c)=>c.lt+st.flat,parts:(c)=>[c.lt+st.flat]};
+ var X=tr.map((c)=>valueRow(c,st,use,true)),y=tr.map((c)=>c.ly),b=rob===false?ols(X,y,VAL_R):huber(X,y,VAL_R);
+ return{st:st,b:b,pred:(c,self)=>dot(b,valueRow(c,st,use,self)),parts:(c)=>valueRow(c,st,use,false).map((v,i)=>v*b[i])};
 }
 var missFactor=(e)=>exp(median(e.map(abs)));
-function testValue(comps,use,rob){
- var loo=[],wf=[],i,j,k,fit,kn=comps.filter((c)=>c.age!==null).sort((a,b)=>b.age-a.age);
+function testValue(comps,use,rob,minK,step){
+ var loo=[],wf=[],i,j,k,fit,kn=comps.filter((c)=>c.age!==null).sort((a,b)=>b.age-a.age),mk=minK||25,st=step||1;
  for(i=0;i<comps.length;i++)loo.push(comps[i].ly-fitValue(comps.filter((_,j2)=>j2!==i),use,rob).pred(comps[i]));
- for(k=kn.length>>1;k<kn.length;k+=10){fit=fitValue(kn.slice(0,k),use,rob);for(j=k;j<Math.min(k+10,kn.length);j++)wf.push(kn[j].ly-fit.pred(kn[j]));}
- var s=loo.slice().sort(num);return{loo:missFactor(loo),wf:missFactor(wf),b50:conformal(s,.25,.75),b80:conformal(s,.1,.9)};
+ for(k=mk;k<kn.length;k+=st){fit=fitValue(kn.slice(0,k),use,rob);for(j=k;j<Math.min(k+st,kn.length);j++)wf.push(kn[j].ly-fit.pred(kn[j]));}
+ var s=loo.slice().sort(num);return{loo:missFactor(loo),wf:missFactor(wf),wfN:wf.length,b50:conformal(s,.25,.75),b80:conformal(s,.1,.9)};
 }
 
 /* token launch odds */
@@ -107,7 +87,7 @@ function launchOdds(fit,p,yrs){if(!fit.use.yrs)return clamp(fit.pred(p),.005,.99
 function bootstrap(comps,peers,rows,value,odds,yrs){
  var rnd=rng(SEED),rk=rows.map(()=>[]),ch=rows.map(()=>[]),sl=[],it=[],b,fv,fo,v,ord;
  for(b=0;b<BOOTSTRAP;b++){
-  fv=fitValue(resample(comps,rnd),value.kept);fo=fitOdds(resample(peers,rnd),odds.kept);if(fv.b){it.push(fv.b[0]);sl.push(fv.b[1]);}
+  fv=fitValue(resample(comps,rnd),value.kept,true);fo=fitOdds(resample(peers,rnd),odds.kept);if(fv.b){it.push(fv.b[0]);sl.push(fv.b[1]);}
   v=rows.map((r)=>exp(fv.pred(r.p))*launchOdds(fo,r.p,yrs));ord=v.map((_,i)=>i).sort((i,j)=>v[j]-v[i]||(rows[i].p.slug<rows[j].p.slug?-1:1));
   rows.forEach((r,i)=>{rk[i].push(ord.indexOf(i)+1);ch[i].push(launchOdds(fo,r.p,yrs));});
  }
@@ -116,7 +96,7 @@ function bootstrap(comps,peers,rows,value,odds,yrs){
  out.slopeLo=quantile(sl,.1);out.slopeHi=quantile(sl,.9);out.slopeSE=sd(sl);out.intSE=sd(it);return out;
 }
 function rangeHonesty(comps,use){
- var i5=0,i8=0;comps.forEach((c)=>{var tr=comps.filter((x)=>x!==c),f=fitValue(tr,use),pr=f.pred(c),rs=tr.map((t)=>t.ly-f.pred(t)).sort(num),b5=conformal(rs,.25,.75),b8=conformal(rs,.1,.9);if(c.ly>=pr+b5.lo&&c.ly<=pr+b5.hi)i5++;if(c.ly>=pr+b8.lo&&c.ly<=pr+b8.hi)i8++;});
+ var i5=0,i8=0;comps.forEach((c)=>{var tr=comps.filter((x)=>x!==c),f=fitValue(tr,use,true),pr=f.pred(c),rs=tr.map((t)=>t.ly-f.pred(t,true)).sort(num),b5=conformal(rs,.25,.75),b8=conformal(rs,.1,.9);if(c.ly>=pr+b5.lo&&c.ly<=pr+b5.hi)i5++;if(c.ly>=pr+b8.lo&&c.ly<=pr+b8.hi)i8++;});
  return{middleHalf:i5/comps.length,wide:i8/comps.length};
 }
 
@@ -135,9 +115,11 @@ function build(s){
  var medAge=median(peers.filter((p)=>p.age!==null).map((p)=>p.age));
  ps.forEach((p)=>{p.ageFit=p.age===null?medAge:p.age;p.yrs=p.ageFit/365;p.ageYears=p.yrs;p.ly=p.cap?log(p.cap):0;});
  var value=forward(VALUE_TERMS,comps,testValue,'flat multiple',EDGE),odds=forward(ODDS_TERMS,peers,testOdds,'base rate',ODDS_EDGE);
- value.fit=fitValue(comps,value.kept,false);value.huberFit=fitValue(comps,value.kept,true);value.huberScore=testValue(comps,value.kept,true);
+ var knN=comps.filter((c)=>c.age!==null).length;
+ value.fit=fitValue(comps,value.kept,true);value.olsFit=fitValue(comps,value.kept,false);value.olsScore=testValue(comps,value.kept,false);
+ value.wf10=testValue(comps,value.kept,true,knN>>1,10).wf;
  value.allCompsMiss=missFactor(allComps.map((c)=>c.ly-value.fit.pred(c)));var ae=asideComps.map((c)=>abs(c.ly-value.fit.pred(c))).sort(num);value.asideMiss=exp(median(ae));value.asideP90=exp(quantile(ae,.9));
- value.slope=value.fit.b?value.fit.b[1]:1;value.b0Raw=value.fit.b?value.fit.b[0]-value.fit.b[1]*value.fit.st.lt:0;value.huberSlope=value.huberFit.b?value.huberFit.b[1]:1;odds.fit=fitOdds(peers,odds.kept);
+ value.slope=value.fit.b?value.fit.b[1]:1;value.catSlope=value.fit.b&&value.kept.category?value.fit.b[2]:0;value.b0Raw=value.fit.b?value.fit.b[0]-value.fit.b[1]*value.fit.st.lt:0;value.olsSlope=value.olsFit.b?value.olsFit.b[1]:1;odds.fit=fitOdds(peers,odds.kept);
  comps.forEach((p)=>{p.comp=true;});allComps.forEach((p)=>{p.nonProdComp=true;});
  var rows=ps.filter((p)=>p.lane.slice(0,5)==='rank.').map((p)=>{var w=exp(value.fit.pred(p)),c=launchOdds(odds.fit,p,1);return{p:p,lane:p.lane,valueIf:w,odds:c,implied:w*c};}).sort((a,b)=>b.implied-a.implied||(a.p.slug<b.p.slug?-1:1));
  var bands=bootstrap(comps,peers,rows,value,odds,1),b5=value.score.b50,b8=value.score.b80,noTok=ps.filter((p)=>!p.token).sort((a,b)=>b.tvl-a.tvl).slice(0,20);
