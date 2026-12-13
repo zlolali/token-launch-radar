@@ -1,360 +1,153 @@
-// Launch Ledger's model, run in this page on every load and by main.ts, which writes board.json from it. No protocol is named here.
+// Launch Ledger v9 model: runs in browser on every load and in main.ts (writes board.json). No protocol is named here.
 (function (root) {
- 'use strict';
-
- var DAY = 86400000, CATEGORY_SHRINK = 8, BOOTSTRAP = 200, FOLDS = 10, EDGE = 0.01; // EDGE: a term must lower the miss twice by this share
- var SEED = 20261114; // the snapshot's date, so the resamples repeat
-
-/* lanes */
-
- var PRODUCT_CATEGORIES = { Bridge: 1, 'Canonical Bridge': 1, 'Liquid Staking': 1, 'Liquid Restaking': 1, 'Restaked BTC': 1, CEX: 1 };
- var VERSION_MARKER = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/;
- var PRODUCT_WORD = /\b(wrapped|staked|staking)\b/i;
-
- var LANES = [
-  { key: 'rank.watch', short: 'watchlist', tone: 'green' }, { key: 'rank.offlist', short: 'off the list', tone: 'blue' },
-  { key: 'rank.early', short: 'early', tone: 'amber' }, { key: 'token.priced', short: 'token, priced', tone: 'slate' },
-  { key: 'token.nocap', short: 'token, no cap', tone: 'slate' }, { key: 'aside.category', short: 'aside: category', tone: 'red' },
-  { key: 'aside.product', short: 'aside: staking', tone: 'red' }, { key: 'aside.version', short: 'aside: release', tone: 'red' }
- ];
-
- function laneOf(p, snapshot) {
-  if (p.token) return p.cap ? 'token.priced' : 'token.nocap';
-  if (p.onWatchlist) return 'rank.watch';
-  if (PRODUCT_CATEGORIES[p.cat] || PRODUCT_WORD.test(p.name)) return 'aside.' + (PRODUCT_CATEGORIES[p.cat] ? 'category' : 'product');
-  if (VERSION_MARKER.test(p.name)) return 'aside.version';
-  return p.tvl >= snapshot.floor_usd ? 'rank.offlist' : 'rank.early';
- }
- /** Peers never count a product, an exchange or a release. */
- function standalone(p) { return !PRODUCT_CATEGORIES[p.cat] && !PRODUCT_WORD.test(p.name) && !VERSION_MARKER.test(p.name); }
+'use strict';
+var DAY=864e5,BOOTSTRAP=200,FOLDS=10,EDGE=.01,ODDS_EDGE=.002,SEED=20261114,MIN_CAP=1e6,MIN_R=.02,MAX_R=20;
+var PROD={Bridge:1,'Canonical Bridge':1,'Liquid Staking':1,'Liquid Restaking':1,'Restaked BTC':1,CEX:1};
+var VER=/\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/,PWORD=/\b(wrapped|staked|staking)\b/i,YFAM=/(yield|curator|allocator|vault|farm|restak|staking pool)/i;
+var LANES=[{key:'rank.watch',short:'watchlist',tone:'green'},{key:'rank.offlist',short:'off the list',tone:'blue'},{key:'rank.early',short:'early',tone:'amber'},{key:'token.priced',short:'token, priced',tone:'slate'},{key:'token.nocap',short:'token, no cap',tone:'slate'},{key:'aside.category',short:'aside: category',tone:'red'},{key:'aside.product',short:'aside: staking',tone:'red'},{key:'aside.version',short:'aside: release',tone:'red'}];
+function laneOf(p,s){if(p.token)return p.cap?'token.priced':'token.nocap';if(p.onWatchlist)return'rank.watch';if(PROD[p.cat]||PWORD.test(p.name))return'aside.'+(PROD[p.cat]?'category':'product');if(VER.test(p.name))return'aside.version';return p.tvl>=s.floor_usd?'rank.offlist':'rank.early';}
+function standalone(p){return!PROD[p.cat]&&!PWORD.test(p.name)&&!VER.test(p.name);}
+function isCleanComp(p){return!PROD[p.cat]&&p.cap>=MIN_CAP&&p.cap/p.tvl>=MIN_R&&p.cap/p.tvl<=MAX_R;}
 
 /* numeric kit */
-
- var abs = Math.abs, exp = Math.exp, log = Math.log;
- function sum(a, f) { var t = 0; for (var i = 0; i < a.length; i++) t += f ? f(a[i]) : a[i]; return t; }
- function mean(a, f) { return a.length ? sum(a, f) / a.length : 0; }
- function numeric(x, y) { return x - y; }
- function median(a) { var s = a.slice().sort(numeric), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
- function quantile(sorted, q) { var at = (sorted.length - 1) * q, lo = Math.floor(at); return sorted[lo] + (sorted[Math.min(lo + 1, sorted.length - 1)] - sorted[lo]) * (at - lo); }
- function clamp(x, lo, hi) { return x < lo ? lo : x > hi ? hi : x; }
- function dot(a, b) { var t = 0; for (var i = 0; i < a.length; i++) t += a[i] * b[i]; return t; }
-
- /** Solves A x = b by Gauss-Jordan with partial pivoting. */
- function solve(A, b) {
-  var n = b.length, aug = A.map((row, i) => row.concat([b[i]])), c, r, k, piv, t, f;
-  for (c = 0; c < n; c++) {
-   piv = c;
-   for (r = c + 1; r < n; r++) if (abs(aug[r][c]) > abs(aug[piv][c])) piv = r;
-   t = aug[c]; aug[c] = aug[piv]; aug[piv] = t;
-   if (abs(aug[c][c]) < 1e-12) continue;
-   for (r = 0; r < n; r++) if (r !== c) { f = aug[r][c] / aug[c][c]; if (f) for (k = c; k <= n; k++) aug[r][k] -= f * aug[c][k]; }
-  }
-  return aug.map((row, i) => abs(row[i]) < 1e-12 ? 0 : row[n] / row[i]);
+var abs=Math.abs,exp=Math.exp,log=Math.log,LN10=Math.LN10;
+var sum=(a,f)=>{var t=0,i;for(i=0;i<a.length;i++)t+=f?f(a[i]):a[i];return t;},mean=(a,f)=>a.length?sum(a,f)/a.length:0;
+var sd=(a)=>{var m=mean(a);return Math.sqrt(mean(a,(x)=>(x-m)*(x-m)));},num=(x,y)=>x-y,clamp=(x,l,h)=>x<l?l:x>h?h:x;
+var median=(a)=>{var s=a.slice().sort(num),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2;};
+var quantile=(s,q)=>{var a=(s.length-1)*q,l=Math.floor(a);return s[l]+(s[Math.min(l+1,s.length-1)]-s[l])*(a-l);};
+var conformal=(s,l,h)=>({lo:s[Math.max(0,Math.floor((s.length+1)*l)-1)],hi:s[Math.min(s.length-1,Math.ceil((s.length+1)*h)-1)]});
+var dot=(a,b)=>{var t=0,i;for(i=0;i<a.length;i++)t+=a[i]*b[i];return t;},sigmoid=(z)=>1/(1+exp(-clamp(z,-30,30)));
+function solve(A,b){
+ var n=b.length,g=A.map((r,i)=>r.concat([b[i]])),c,r,k,p,t,f;
+ for(c=0;c<n;c++){p=c;for(r=c+1;r<n;r++)if(abs(g[r][c])>abs(g[p][c]))p=r;t=g[c];g[c]=g[p];g[p]=t;if(abs(g[c][c])<1e-12)continue;for(r=0;r<n;r++)if(r!==c){f=g[r][c]/g[c][c];if(f)for(k=c;k<=n;k++)g[r][k]-=f*g[c][k];}}
+ return g.map((r,i)=>abs(r[i])<1e-12?0:r[n]/r[i]);
+}
+function wls(X,y,wts,ridge){
+ var k=X[0].length,A=Array.from({length:k},()=>new Array(k).fill(0)),b=new Array(k).fill(0),a,c,i,wt;
+ for(i=0;i<X.length;i++){wt=wts?wts[i]:1;for(a=0;a<k;a++){b[a]+=wt*y[i]*X[i][a];for(c=0;c<k;c++)A[a][c]+=wt*X[i][a]*X[i][c];}}
+ for(a=1;a<k;a++)A[a][a]+=ridge;return solve(A,b);
+}
+var ols=(X,y,r)=>wls(X,y,null,r);
+/** Huber IRLS robust M-estimator (delta=1.345) verifying OLS outlier stability. */
+function huber(X,y,ridge){
+ var w=ols(X,y,ridge),it,res,s,nw;
+ for(it=0;it<20;it++){res=X.map((x,i)=>y[i]-dot(w,x));s=Math.max(.1,1.4826*median(res.map(abs)));nw=wls(X,y,res.map((r)=>{var u=abs(r)/s;return u<=1.345?1:1.345/u;}),ridge);if(Math.max(...nw.map((v,j)=>abs(v-w[j])))<1e-7)return nw;w=nw;}
+ return w;
+}
+function logit(X,y,ridge){
+ var k=X[0].length,w=new Array(k).fill(0),g,H,a,c,i,p,r,d,st;
+ for(st=0;st<30;st++){
+  g=new Array(k).fill(0);H=w.map(()=>new Array(k).fill(0));
+  for(i=0;i<X.length;i++){p=sigmoid(dot(w,X[i]));r=p-y[i];for(a=0;a<k;a++){g[a]+=r*X[i][a];for(c=0;c<k;c++)H[a][c]+=p*(1-p)*X[i][a]*X[i][c];}}
+  for(a=1;a<k;a++)H[a][a]+=ridge;d=solve(H,g.map((v)=>-v));w=w.map((v,j)=>v+d[j]);if(Math.max(...d.map(abs))<1e-8)break;
  }
+ return w;
+}
+var brier=(y,p)=>mean(y.map((yi,i)=>(p[i]-yi)*(p[i]-yi)));
+function auc(y,p){var pos=0,neg=0,w=0,i,j;for(i=0;i<y.length;i++)y[i]?pos++:neg++;for(i=0;i<y.length;i++)if(y[i])for(j=0;j<y.length;j++)if(!y[j])w+=p[i]>p[j]?1:p[i]===p[j]?.5:0;return pos&&neg?w/(pos*neg):.5;}
+function rng(seed){return()=>{seed=(seed+0x6d2b79f5)|0;var t=Math.imul(seed^(seed>>>15),1|seed);t=(t+Math.imul(t^(t>>>7),61))^t;return((t^(t>>>14))>>>0)/4294967296;};}
+var resample=(rows,rnd)=>rows.map(()=>rows[Math.floor(rnd()*rows.length)]);
+function fingerprint(tx){var h=0x811c9dc5,i;for(i=0;i<tx.length;i++){h^=tx.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}return('0000000'+h.toString(16)).slice(-8);}
 
- /** Least squares, a ridge on every slope; the intercept is free. */
- function ols(X, y, ridge) {
-  var k = X[0].length, A = [], b = new Array(k).fill(0), a, c, i, x, w;
-  for (a = 0; a < k; a++) A.push(new Array(k).fill(0));
-  for (i = 0; i < X.length; i++) {
-   x = X[i]; w = y[i];
-   for (a = 0; a < k; a++) {
-    b[a] += w * x[a];
-    for (c = 0; c < k; c++) A[a][c] += x[a] * x[c];
-   }
-  }
-  for (a = 1; a < k; a++) A[a][a] += ridge;
-  return solve(A, b);
- }
-
- function sigmoid(z) { return 1 / (1 + exp(-z)); }
-
- /** Logistic regression by Newton-Raphson, a ridge on every slope. */
- function logit(X, y, ridge) {
-  var k = X[0].length, w = new Array(k).fill(0), g, H, a, c, i, p, r, d, step;
-  for (step = 0; step < 30; step++) {
-   g = new Array(k).fill(0); H = w.map(() => new Array(k).fill(0));
-   for (i = 0; i < X.length; i++) {
-    p = sigmoid(dot(w, X[i])); r = p - y[i];
-    for (a = 0; a < k; a++) {
-     g[a] += r * X[i][a];
-     for (c = 0; c < k; c++) H[a][c] += p * (1 - p) * X[i][a] * X[i][c];
-    }
-   }
-   for (a = 1; a < k; a++) H[a][a] += ridge;
-   d = solve(H, g.map((v) => -v));
-   w = w.map((v, j) => v + d[j]);
-   if (Math.max.apply(null, d.map(abs)) < 1e-9) break;
-  }
-  return w;
- }
-
- function brier(y, p) { var t = 0, i; for (i = 0; i < y.length; i++) t += (p[i] - y[i]) * (p[i] - y[i]); return y.length ? t / y.length : 0; }
- /** mulberry32: the same seed gives the same resamples everywhere. */
- function rng(seed) {
-  return function () {
-   seed = (seed + 0x6d2b79f5) | 0;
-   var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-   t = (t + Math.imul(t ^ (t >>> 7), 61)) ^ t;
-   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
- }
- function resample(rows, random) { var out = new Array(rows.length); for (var i = 0; i < rows.length; i++) out[i] = rows[Math.floor(random() * rows.length)]; return out; }
-
- /** FNV-1a over a string, as eight hex digits: the board's fingerprint. */
- function fingerprint(text) {
-  var h = 0x811c9dc5, i;
-  for (i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-  return ('0000000' + h.toString(16)).slice(-8);
- }
-
-/* value if it launches */
-
- function valueStats(train) {
-  var by = {}, lt = mean(train, (c) => c.lt), lch = mean(train, (c) => c.lch);
-  train.forEach(function (c) { (by[c.cat] = by[c.cat] || []).push(c.ly - c.lt); });
-  return {
-   lt: lt, lch: lch, flat: median(train.map((c) => c.ly - c.lt)),
-   catDev: function (cat) { var v = by[cat]; return v ? (v.length / (v.length + CATEGORY_SHRINK)) * mean(v) : 0; } // a category's own evidence weighs n of n + 8
-  };
- }
- function valueRow(c, st, use) {
-  var x = [1];
-  if (use.size) x.push(c.lt - st.lt);
-  if (use.category) x.push(st.catDev(c.cat));
-  if (use.chains) x.push(c.lch - st.lch);
-  if (use.growth) x.push(c.growth100);
-  if (use.age) x.push(c.ageYears - 1.5);
-  if (use.noise) x.push(c.noise);
-  return x;
- }
- /** No term kept: the flat median multiple. */
- function fitValue(train, use) {
-  var st = valueStats(train), empty = !VALUE_TERMS.some((t) => use[t.key]);
-  if (empty) return { st: st, b: null, pred: (c) => c.lt + st.flat };
-  var b = ols(train.map((c) => valueRow(c, st, use)), train.map((c) => c.ly), 0.01);
-  return { st: st, b: b, pred: (c) => dot(b, valueRow(c, st, use)), parts: (c) => valueRow(c, st, use).map((x, i) => x * b[i]) };
- }
-
- var VALUE_TERMS = [
-  { key: 'size', label: 'size curve in TVL' },
-  { key: 'category', label: 'category effect, shrunk' },
-  { key: 'chains', label: 'chain count' },
-  { key: 'growth', label: '7-day TVL growth' },
-  { key: 'age', label: 'age in years' },
-  { key: 'noise', label: 'noise', control: true }
- ];
-
- /** Forward selection: each term is tried on top of those kept and stays only if it lowers the miss in both held-out tests,
- *  the value's leave-one-out miss or the odds' out-of-fold Brier. */
-function forward(terms, list, test, label) {
-  var kept = {}, rows = [], cur = test(list, kept), i, t, trial, res, ok;
-  rows.push({ label: label, loo: cur.loo, wf: cur.wf, verdict: 'baseline' });
-  for (i = 0; i < terms.length; i++) {
-   t = terms[i]; trial = Object.assign({}, kept); trial[t.key] = true; res = test(list, trial);
-   ok = res.loo < cur.loo * (1 - EDGE) && res.wf < cur.wf * (1 - EDGE);
-   rows.push({ key: t.key, label: t.label, loo: res.loo, wf: res.wf, verdict: t.control ? (ok ? 'passes' : 'fails') : ok ? 'kept' : 'dropped' });
-   if (ok && !t.control) { kept = trial; cur = res; }
-  }
-  return { kept: kept, rows: rows, score: cur };
+/* value if a token launches */
+var VALUE_TERMS=[{key:'size',label:'size curve in log TVL'},{key:'category',label:'category residual, shrunk'},{key:'chains',label:'chain count'},{key:'growth',label:'7-day TVL growth'},{key:'age',label:'age in years'},{key:'noise',label:'placebo: slug hash',control:true},{key:'slugLen',label:'placebo: slug length',control:true}];
+function valueStats(tr){
+ var lt=mean(tr,(c)=>c.lt),lch=mean(tr,(c)=>c.lch),by={},bw=ols(tr.map((c)=>[1,c.lt-lt]),tr.map((c)=>c.ly),.01);
+ tr.forEach((c)=>{(by[c.cat]=by[c.cat]||[]).push(c.ly-(bw[0]+bw[1]*(c.lt-lt)));});
+ return{lt:lt,lch:lch,flat:median(tr.map((c)=>c.ly-c.lt)),catOff:(cat)=>{var v=by[cat];return v?(v.length/(v.length+10))*mean(v):0;}};
+}
+function valueRow(c,st,use){var x=[1];if(use.size)x.push(c.lt-st.lt);if(use.category)x.push(st.catOff(c.cat));if(use.chains)x.push(c.lch-st.lch);if(use.growth)x.push(c.growth100);if(use.age)x.push(c.ageYears-1.5);if(use.noise)x.push(c.noise);if(use.slugLen)x.push(c.slugLen);return x;}
+function fitValue(tr,use,rob){
+ var st=valueStats(tr);if(!VALUE_TERMS.some((t)=>use[t.key]))return{st:st,b:null,pred:(c)=>c.lt+st.flat};
+ var X=tr.map((c)=>valueRow(c,st,use)),y=tr.map((c)=>c.ly),b=rob?huber(X,y,.01):ols(X,y,.01);
+ return{st:st,b:b,pred:(c)=>dot(b,valueRow(c,st,use)),parts:(c)=>valueRow(c,st,use).map((v,i)=>v*b[i])};
+}
+var missFactor=(e)=>exp(median(e.map(abs)));
+function testValue(comps,use,rob){
+ var loo=[],wf=[],i,j,k,fit,kn=comps.filter((c)=>c.age!==null).sort((a,b)=>b.age-a.age);
+ for(i=0;i<comps.length;i++)loo.push(comps[i].ly-fitValue(comps.filter((_,j2)=>j2!==i),use,rob).pred(comps[i]));
+ for(k=kn.length>>1;k<kn.length;k+=10){fit=fitValue(kn.slice(0,k),use,rob);for(j=k;j<Math.min(k+10,kn.length);j++)wf.push(kn[j].ly-fit.pred(kn[j]));}
+ var s=loo.slice().sort(num);return{loo:missFactor(loo),wf:missFactor(wf),b50:conformal(s,.25,.75),b80:conformal(s,.1,.9)};
 }
 
- /** The typical miss: exp of the median |log error|, so no few tokens set it. */
- function missFactor(errors) { return exp(median(errors.map(abs))); }
-
- /** Leave-one-out over every comp, and walk-forward: the tokens listed earlier price those listed later. */
- function testValue(comps, use) {
-  var loo = [], wf = [], i, j, k, fit, sorted, known = comps.filter((c) => c.age !== null).sort((a, b) => b.age - a.age);
-  for (i = 0; i < comps.length; i++) loo.push(comps[i].ly - fitValue(comps.filter((_, j2) => j2 !== i), use).pred(comps[i]));
-  for (k = known.length >> 1; k < known.length; k += 10) {
-   fit = fitValue(known.slice(0, k), use);
-   for (j = k; j < Math.min(k + 10, known.length); j++) wf.push(known[j].ly - fit.pred(known[j]));
-  }
-  sorted = loo.slice().sort(numeric);
-  return { loo: missFactor(loo), wf: missFactor(wf), noise: { r25: quantile(sorted, 0.25), r75: quantile(sorted, 0.75) } };
- }
-
-/* the odds */
- function oddsStats(train) {
-  var by = {}, lt10 = mean(train, (p) => p.lt10), clock = mean(train, (p) => p.clock), lch = mean(train, (p) => p.lch);
-  train.forEach(function (p) { var v = by[p.cat] = by[p.cat] || [0, 0]; v[0]++; v[1] += p.token ? 1 : 0; });
-  return {
-   lt10: lt10, clock: clock, lch: lch, family: mean(train, (p) => p.family), rate: mean(train, (p) => p.token ? 1 : 0),
-   catShare: function (cat) { var v = by[cat]; return v ? (v[1] + 2.5) / (v[0] + 5) : 0.5; } // a category's token share, pulled toward one half
-  };
- }
- /** The row's terms in ODDS_TERMS order; `clock` overrides the age at a later horizon. */
- function oddsRow(p, st, use, clock) {
-  var x = [1], cl = clock === undefined ? p.clock : clock;
-  if (use.clock) x.push(cl - st.clock);
-  if (use.size) x.push(p.lt10 - st.lt10);
-  if (use.category) x.push(st.catShare(p.cat) - 0.5);
-  if (use.chains) x.push(p.lch - st.lch);
-  if (use.growth) x.push(p.growth100);
-  if (use.bend) x.push(Math.pow(cl - st.clock, 2));
-   if (use.family) x.push(p.family - st.family);
-  if (use.noise) x.push(p.noise);
-  return x;
- }
- var at = (age) => age === undefined ? undefined : log(1 + age) / log(10);
- /** No term kept: the base rate. */
- function fitOdds(train, use) {
-  var st = oddsStats(train), empty = !ODDS_TERMS.some((t) => use[t.key]);
-  if (empty) return { st: st, w: null, use: use, pred: () => st.rate };
-  var w = logit(train.map((p) => oddsRow(p, st, use)), train.map((p) => p.token ? 1 : 0), 0.1);
-  return { st: st, w: w, use: use, pred: (p, age) => sigmoid(dot(w, oddsRow(p, st, use, at(age)))), parts: (p, age) => oddsRow(p, st, use, at(age)).map((x, i) => x * w[i]) };
- }
-
- var ODDS_TERMS = [
-  { key: 'clock', label: 'time with no token, in log age' },
-  { key: 'size', label: 'log TVL' },
-  { key: 'category', label: 'category token share' },
-  { key: 'chains', label: 'chain count' },
-  { key: 'growth', label: '7-day TVL growth' },
-  { key: 'bend', label: 'the clock, bent' },
-  { key: 'family', label: 'family already records a token' },
-  { key: 'noise', label: 'noise', control: true }
- ];
-
- /** Ten-fold out of fold, and walk-forward: peers listed earlier price those listed later. */
- function testOdds(peers, use) {
-  var order = peers.slice().sort((a, b) => a.slug < b.slug ? -1 : 1), foldOf = {}, said = {}, saidP, y = peers.map((p) => p.token ? 1 : 0), f, tr, st, w, k, j, fit, wf = [], known = peers.filter((p) => p.age !== null).sort((a, b) => b.age - a.age);
-  order.forEach(function (p, i) { foldOf[p.slug] = i % FOLDS; });
-  for (f = 0; f < FOLDS; f++) {
-   tr = order.filter((p) => foldOf[p.slug] !== f); st = oddsStats(tr);
-   w = logit(tr.map((p) => oddsRow(p, st, use)), tr.map((p) => p.token ? 1 : 0), 0.1);
-   order.forEach(function (p) { if (foldOf[p.slug] === f) said[p.slug] = sigmoid(dot(w, oddsRow(p, st, use))); });
-  }
-  for (k = known.length >> 1; k < known.length; k += 12) {
-   fit = fitOdds(known.slice(0, k), use);
-   for (j = k; j < Math.min(k + 12, known.length); j++) wf.push(fit.pred(known[j]));
-  }
-  saidP = peers.map((p) => said[p.slug]);
- return { loo: brier(y, saidP), wf: brier(known.slice(known.length >> 1).map((p) => p.token ? 1 : 0), wf), saidP: saidP };
- }
-
- /** Five bands of the out-of-fold chance, and how many of each recorded a token. */
- function calibration(peers, saidP) {
-  return [0, 0.2, 0.4, 0.6, 0.8].map(function (lo) {
-    var inBand = peers.map((p, j) => ({ p: p, said: saidP[j] })).filter((x) => x.said >= lo && x.said < lo + 0.21);
-    return { n: inBand.length, said: mean(inBand, (x) => x.said), real: mean(inBand, (x) => x.p.token ? 1 : 0) };
-  });
+/* token launch odds */
+var ODDS_TERMS=[{key:'yrs',label:'years without a token (clock)'},{key:'size',label:'log10 TVL (size)'},{key:'growth',label:'7-day TVL growth'},{key:'family',label:'family already records a token'},{key:'category',label:'category token share, shrunk'},{key:'yieldFam',label:'yield / curator family'},{key:'noDate',label:'unrecorded listing date'},{key:'chains',label:'chain count'},{key:'noise',label:'placebo: slug hash',control:true},{key:'slugLen',label:'placebo: slug length',control:true}];
+function oddsStats(tr){
+ var by={},base=mean(tr,(p)=>p.token?1:0);tr.forEach((p)=>{var v=by[p.cat]=by[p.cat]||[0,0];v[0]++;v[1]+=p.token?1:0;});
+ return{yrs:mean(tr,(p)=>p.yrs),lt10:mean(tr,(p)=>p.lt10),lch:mean(tr,(p)=>p.lch),family:mean(tr,(p)=>p.family),base:base,catShare:(cat)=>{var v=by[cat];return v?(v[1]+5*base)/(v[0]+5):base;}};
 }
-
- /** The chance a token is recorded in the next `days`. */
- function launchOdds(fit, p, days) {
-  if (!fit.use.clock) return clamp(fit.pred(p), 0.001, 0.999); // no clock in the fit: time cannot sharpen the odds
-  var now = fit.pred(p, p.ageFit), later = fit.pred(p, p.ageFit + days);
-  return clamp((later - now) / (1 - now), 0.001, 0.999);
+function oddsRow(p,st,use,yOv){var x=[1],y=yOv===undefined?p.yrs:yOv;if(use.yrs)x.push(y-st.yrs);if(use.size)x.push(p.lt10-st.lt10);if(use.growth)x.push(p.growth100);if(use.family)x.push(p.family-st.family);if(use.category)x.push(st.catShare(p.cat)-st.base);if(use.yieldFam)x.push(p.yieldFam);if(use.noDate)x.push(p.noDate);if(use.chains)x.push(p.lch-st.lch);if(use.noise)x.push(p.noise);if(use.slugLen)x.push(p.slugLen);return x;}
+function fitOdds(tr,use){
+ var st=oddsStats(tr);if(!ODDS_TERMS.some((t)=>use[t.key]))return{st:st,w:null,use:use,pred:()=>st.base};
+ var w=logit(tr.map((p)=>oddsRow(p,st,use)),tr.map((p)=>p.token?1:0),.25);
+ return{st:st,w:w,use:use,pred:(p,y)=>sigmoid(dot(w,oddsRow(p,st,use,y))),parts:(p,y)=>oddsRow(p,st,use,y).map((v,i)=>v*w[i])};
+}
+function testOdds(peers,use){
+ var ord=peers.slice().sort((a,b)=>a.slug<b.slug?-1:1),fold={},said={},y=peers.map((p)=>p.token?1:0),f,fit,k,j,wf=[],kn=peers.filter((p)=>p.age!==null).sort((a,b)=>b.age-a.age);
+ ord.forEach((p,i)=>{fold[p.slug]=i%FOLDS;});
+ for(f=0;f<FOLDS;f++){fit=fitOdds(ord.filter((p)=>fold[p.slug]!==f),use);ord.forEach((p)=>{if(fold[p.slug]===f)said[p.slug]=fit.pred(p);});}
+ for(k=kn.length>>1;k<kn.length;k+=12){fit=fitOdds(kn.slice(0,k),use);for(j=k;j<Math.min(k+12,kn.length);j++)wf.push(fit.pred(kn[j]));}
+ var sp=peers.map((p)=>said[p.slug]),yW=kn.slice(kn.length>>1).map((p)=>p.token?1:0);
+ return{loo:brier(y,sp),auc:auc(y,sp),wf:brier(yW,wf),wfAuc:auc(yW,wf),saidP:sp};
+}
+function forward(terms,list,test,label,edge){
+ var kept={},rows=[],cur=test(list,kept),i,t,tr,res,ok;
+ rows.push({label:label,loo:cur.loo,wf:cur.wf,auc:cur.auc,wfAuc:cur.wfAuc,verdict:'baseline'});
+ for(i=0;i<terms.length;i++){
+  t=terms[i];tr=Object.assign({},kept);tr[t.key]=true;res=test(list,tr);ok=res.loo<cur.loo*(1-edge)&&res.wf<cur.wf*(1-edge);
+  rows.push({key:t.key,label:t.label,loo:res.loo,wf:res.wf,auc:res.auc,wfAuc:res.wfAuc,verdict:t.control?(ok?'passes':'rejected'):ok?'kept':'dropped'});
+  if(ok&&!t.control){kept=tr;cur=res;}
  }
+ return{kept:kept,rows:rows,score:cur};
+}
+function calibration(peers,sp){return[0,.2,.4,.6,.8].map((lo)=>{var b=peers.map((p,j)=>({p:p,s:sp[j]})).filter((x)=>x.s>=lo&&x.s<(lo===.8?1.01:lo+.2));return{lo:lo,n:b.length,said:mean(b,(x)=>x.s),real:mean(b,(x)=>x.p.token?1:0)};});}
+function launchOdds(fit,p,yrs){if(!fit.use.yrs)return clamp(fit.pred(p),.005,.995);var n=fit.pred(p,p.yrs),l=fit.pred(p,p.yrs+yrs);return clamp((l-n)/(1-n),.005,.995);}
 
-/* ranges and honesty */
-
- function bootstrap(comps, peers, rows, value, odds, days) {
-  var random = rng(SEED), ranks = rows.map(() => []), chances = rows.map(() => []), slopes = [], b, fv, fo, v, order;
-  for (b = 0; b < BOOTSTRAP; b++) {
-   fv = fitValue(resample(comps, random), value.kept); fo = fitOdds(resample(peers, random), odds.kept);
-   if (fv.b) slopes.push(fv.b[1]);
-   v = rows.map((row) => exp(fv.pred(row.p)) * launchOdds(fo, row.p, days));
-   order = v.map((_, i) => i).sort((i, j) => v[j] - v[i] || (rows[i].p.slug < rows[j].p.slug ? -1 : 1));
-   rows.forEach(function (row, i) { ranks[i].push(order.indexOf(i) + 1); chances[i].push(launchOdds(fo, row.p, days)); });
-  }
-  slopes.sort(numeric);
-  var out = rows.map(function (_, i) {
-   var r = ranks[i].sort(numeric), o = chances[i].sort(numeric);
-   return { rankLo: Math.round(quantile(r, 0.1)), rankHi: Math.round(quantile(r, 0.9)), odds25: quantile(o, 0.25), odds75: quantile(o, 0.75) };
-  });
-  out.slopeLo = quantile(slopes, 0.1); out.slopeHi = quantile(slopes, 0.9);
-  return out;
+/* bootstrap uncertainty & LOO conformal range honesty */
+function bootstrap(comps,peers,rows,value,odds,yrs){
+ var rnd=rng(SEED),rk=rows.map(()=>[]),ch=rows.map(()=>[]),sl=[],it=[],b,fv,fo,v,ord;
+ for(b=0;b<BOOTSTRAP;b++){
+  fv=fitValue(resample(comps,rnd),value.kept);fo=fitOdds(resample(peers,rnd),odds.kept);if(fv.b){it.push(fv.b[0]);sl.push(fv.b[1]);}
+  v=rows.map((r)=>exp(fv.pred(r.p))*launchOdds(fo,r.p,yrs));ord=v.map((_,i)=>i).sort((i,j)=>v[j]-v[i]||(rows[i].p.slug<rows[j].p.slug?-1:1));
+  rows.forEach((r,i)=>{rk[i].push(ord.indexOf(i)+1);ch[i].push(launchOdds(fo,r.p,yrs));});
  }
-
- // each token is left out and banded by the others: the share of real caps inside is what a range can claim
- function rangeHonesty(comps, use) {
-  var insideHalf = 0, insideWide = 0;
-  comps.forEach(function (c) {
-   var train = comps.filter((x) => x !== c), fit = fitValue(train, use), printed = fit.pred(c);
-   var resid = train.map((t) => t.ly - fit.pred(t)).sort(numeric);
-   if (c.ly >= printed + quantile(resid, 0.25) && c.ly <= printed + quantile(resid, 0.75)) insideHalf++;
-   if (c.ly >= printed + quantile(resid, 0.1) && c.ly <= printed + quantile(resid, 0.9)) insideWide++;
-  });
-  return { middleHalf: insideHalf / comps.length, wide: insideWide / comps.length };
- }
+ sl.sort(num);
+ var out=rows.map((_,i)=>{var r=rk[i].sort(num),o=ch[i].sort(num);return{rankLo:Math.round(quantile(r,.1)),rankHi:Math.round(quantile(r,.9)),odds25:quantile(o,.25),odds75:quantile(o,.75)};});
+ out.slopeLo=quantile(sl,.1);out.slopeHi=quantile(sl,.9);out.slopeSE=sd(sl);out.intSE=sd(it);return out;
+}
+function rangeHonesty(comps,use){
+ var i5=0,i8=0;comps.forEach((c)=>{var tr=comps.filter((x)=>x!==c),f=fitValue(tr,use),pr=f.pred(c),rs=tr.map((t)=>t.ly-f.pred(t)).sort(num),b5=conformal(rs,.25,.75),b8=conformal(rs,.1,.9);if(c.ly>=pr+b5.lo&&c.ly<=pr+b5.hi)i5++;if(c.ly>=pr+b8.lo&&c.ly<=pr+b8.hi)i8++;});
+ return{middleHalf:i5/comps.length,wide:i8/comps.length};
+}
 
 /* build */
-
- function normalize(p, snapshot) {
-  var cap = typeof p.mcap_usd === 'number' && p.mcap_usd > 0 ? p.mcap_usd : null;
-  var age = p.listed_at ? Math.max(0, Math.floor((Date.parse(snapshot.as_of + 'T00:00:00Z') - Date.parse(p.listed_at + 'T00:00:00Z')) / DAY)) : null;
-  var h = fingerprint(p.slug), noise = ((parseInt(h.slice(0, 6), 16) % 2000) / 1000) - 1; // the control term: a coin flip tied to the slug
-  return {
-   slug: p.slug, name: p.name, cat: p.category || 'Uncategorised', chains: p.chains || [], tvl: p.tvl_usd, cap: cap, age: age,
-   token: p.gecko_id !== null || p.symbol !== null || cap !== null, growth: typeof p.change_7d === 'number' ? p.change_7d : null,
-   onWatchlist: snapshot.watchlist.indexOf(p.slug) >= 0, noise: noise, lt: log(p.tvl_usd), lt10: log(p.tvl_usd) / log(10), lch: log(1 + (p.chains || []).length),
-   growth100: clamp(typeof p.change_7d === 'number' ? p.change_7d : 0, -60, 120) / 100
-  };
- }
-
- function build(snapshot) {
-  var protocols = snapshot.protocols.map((p) => normalize(p, snapshot));
-  protocols.forEach(function (p) { p.lane = laneOf(p, snapshot); });
- // a protocol's family: the standalone protocols recording a token that share its name's first word
- var firstWord = (name) => name.toLowerCase().split(/[^a-z0-9]+/)[0];
- protocols.forEach(function (p) { var w = firstWord(p.name); p.family = log(1 + protocols.filter((q) => q !== p && q.token && standalone(q) && firstWord(q.name) === w).length); });
-  var lanes = LANES.map(function (l) {
-   var members = protocols.filter((p) => p.lane === l.key).sort((a, b) => b.tvl - a.tvl);
-   return Object.assign({}, l, { n: members.length });
-  });
-  var peers = protocols.filter((p) => standalone(p) && (p.lane.slice(0, 5) === 'rank.' || p.token)), comps = peers.filter((p) => p.cap);
-  var medianAge = median(peers.filter((p) => p.age !== null).map((p) => p.age));
-  protocols.forEach(function (p) {
-   p.ageFit = p.age === null ? medianAge : p.age; // an unrecorded age reads as the median peer's
-   p.clock = log(1 + p.ageFit) / log(10); p.ageYears = p.ageFit / 365; p.ly = p.cap ? log(p.cap) : 0;
-  });
-
-  var value = forward(VALUE_TERMS, comps, testValue, 'flat multiple'), odds = forward(ODDS_TERMS, peers, testOdds, 'base rate'), days = 365;
-  value.fit = fitValue(comps, value.kept); odds.fit = fitOdds(peers, odds.kept); value.slope = value.fit.b ? value.fit.b[1] : 1; value.fell = comps.filter((c) => c.growth100 < 0).length;
-  comps.forEach((p) => { p.comp = true; });
-  var rows = protocols.filter((p) => p.lane.slice(0, 5) === 'rank.').map(function (p) {
-   var worth = exp(value.fit.pred(p)), chance = launchOdds(odds.fit, p, days);
-   return { p: p, lane: p.lane, valueIf: worth, odds: chance, implied: worth * chance };
-  }).sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : 1));
-  var bands = bootstrap(comps, peers, rows, value, odds, days), noise = value.score.noise;
-  value.slopeLo = bands.slopeLo; value.slopeHi = bands.slopeHi;
-  var noToken = protocols.filter((p) => !p.token).sort((a, b) => b.tvl - a.tvl).slice(0, 20);
-  rows.forEach(function (row, i) {
-   row.rank = i + 1; row.band = bands[i];
-   row.low = row.valueIf * exp(noise.r25) * bands[i].odds25; row.high = row.valueIf * exp(noise.r75) * bands[i].odds75;
-  });
-
-  return {
-   protocols: protocols, lanes: lanes, comps: comps, peers: peers, rows: rows,
-   counts: {
-    all: protocols.length, ranked: rows.length, watch: lanes[0].n, offlist: lanes[1].n, early: lanes[2].n,
-    token: lanes[3].n + lanes[4].n, priced: lanes[3].n, nocap: lanes[4].n, aside: lanes[5].n + lanes[6].n + lanes[7].n, comps: comps.length
-   },
-   value: value, odds: odds, calib: calibration(peers, odds.score.saidP),
-   honesty: rangeHonesty(comps, value.kept),
-   flatTop: { n: noToken.length, aside: noToken.filter((p) => p.lane.slice(0, 5) === 'aside').length } // what a board that ranks by TVL alone puts first
-  };
- }
-
- /** board.json's rows; `plan` is plan.js, `settings` its defaults unless given. */
- function toBoard(R, plan, settings) {
-  return R.rows.map(function (row) {
-   var e = plan.economics(row, settings || plan.DEFAULTS), p = row.p;
-   return {
-    rank: row.rank, slug: p.slug, name: p.name, implied_value_usd: Math.max(1, Math.round(row.implied)), value_if_launched_usd: Math.round(row.valueIf),
-    odds_12m: Math.round(row.odds * 1e4) / 1e4, band: { p25: Math.round(row.low), p75: Math.round(row.high), rank_lo: row.band.rankLo, rank_hi: row.band.rankHi },
-    farm_steps: plan.farmSteps(row, e),
-    farm: { position_usd: Math.round(e.planUsd), drop_usd: Math.round(e.drop * 100) / 100, costs_usd: Math.round(e.costs * 100) / 100, hours: Math.round(e.hours * 10) / 10, net_usd: Math.round(e.net * 100) / 100, net_per_hour_usd: Math.round(e.netPerHour * 100) / 100, verdict: e.verdict }
-   };
-  });
- }
-
- /** What the page and main.ts compare: eight hex digits over ranks, slugs and values. */
- function boardFingerprint(board) {
-  return fingerprint(board.map((r) => r.rank + '|' + r.slug + '|' + r.implied_value_usd + '|' + r.odds_12m + '|' + r.farm.verdict + '\n').join(''));
- }
-
- root.LaunchLedgerModel = { build: build, toBoard: toBoard, boardFingerprint: boardFingerprint, launchOdds: launchOdds, standalone: standalone };
-})(typeof window !== 'undefined' ? window : globalThis);
+function normalize(p,s){
+ var cap=typeof p.mcap_usd==='number'&&p.mcap_usd>0?p.mcap_usd:null,age=p.listed_at?Math.max(0,Math.floor((Date.parse(s.as_of+'T00:00:00Z')-Date.parse(p.listed_at+'T00:00:00Z'))/DAY)):null;
+ var h=fingerprint(p.slug),noise=((parseInt(h.slice(0,6),16)%2000)/1000)-1;
+ return{slug:p.slug,name:p.name,cat:p.category||'Uncategorised',chains:p.chains||[],tvl:p.tvl_usd,cap:cap,age:age,token:p.gecko_id!==null||p.symbol!==null||cap!==null,growth:typeof p.change_7d==='number'?p.change_7d:null,onWatchlist:s.watchlist.indexOf(p.slug)>=0,noise:noise,slugLen:(p.slug.length-12)/10,noDate:age===null?1:0,yieldFam:YFAM.test(p.category||'')?1:0,lt:log(p.tvl_usd),lt10:log(p.tvl_usd)/LN10,lch:log(1+(p.chains||[]).length),growth100:clamp(typeof p.change_7d==='number'?p.change_7d:0,-60,120)/100};
+}
+function build(s){
+ var ps=s.protocols.map((p)=>normalize(p,s)),fw=(n)=>n.toLowerCase().split(/[^a-z0-9]+/)[0];
+ ps.forEach((p)=>{p.lane=laneOf(p,s);});
+ ps.forEach((p)=>{var w=fw(p.name);p.family=log(1+ps.filter((q)=>q!==p&&q.token&&!PROD[q.cat]&&fw(q.name)===w).length);});
+ var lanes=LANES.map((l)=>Object.assign({},l,{n:ps.filter((p)=>p.lane===l.key).length}));
+ var peers=ps.filter((p)=>!PROD[p.cat]&&(p.lane.slice(0,5)!=='aside'||p.token)),allComps=ps.filter((p)=>!PROD[p.cat]&&p.cap),comps=allComps.filter(isCleanComp),asideComps=ps.filter((p)=>PROD[p.cat]&&p.cap);
+ var medAge=median(peers.filter((p)=>p.age!==null).map((p)=>p.age));
+ ps.forEach((p)=>{p.ageFit=p.age===null?medAge:p.age;p.yrs=p.ageFit/365;p.ageYears=p.yrs;p.ly=p.cap?log(p.cap):0;});
+ var value=forward(VALUE_TERMS,comps,testValue,'flat multiple',EDGE),odds=forward(ODDS_TERMS,peers,testOdds,'base rate',ODDS_EDGE);
+ value.fit=fitValue(comps,value.kept,false);value.huberFit=fitValue(comps,value.kept,true);value.huberScore=testValue(comps,value.kept,true);
+ value.allCompsMiss=missFactor(allComps.map((c)=>c.ly-value.fit.pred(c)));var ae=asideComps.map((c)=>abs(c.ly-value.fit.pred(c))).sort(num);value.asideMiss=exp(median(ae));value.asideP90=exp(quantile(ae,.9));
+ value.slope=value.fit.b?value.fit.b[1]:1;value.b0Raw=value.fit.b?value.fit.b[0]-value.fit.b[1]*value.fit.st.lt:0;value.huberSlope=value.huberFit.b?value.huberFit.b[1]:1;odds.fit=fitOdds(peers,odds.kept);
+ comps.forEach((p)=>{p.comp=true;});allComps.forEach((p)=>{p.nonProdComp=true;});
+ var rows=ps.filter((p)=>p.lane.slice(0,5)==='rank.').map((p)=>{var w=exp(value.fit.pred(p)),c=launchOdds(odds.fit,p,1);return{p:p,lane:p.lane,valueIf:w,odds:c,implied:w*c};}).sort((a,b)=>b.implied-a.implied||(a.p.slug<b.p.slug?-1:1));
+ var bands=bootstrap(comps,peers,rows,value,odds,1),b5=value.score.b50,b8=value.score.b80,noTok=ps.filter((p)=>!p.token).sort((a,b)=>b.tvl-a.tvl).slice(0,20);
+ value.slopeLo=bands.slopeLo;value.slopeHi=bands.slopeHi;value.slopeSE=bands.slopeSE;value.intSE=bands.intSE;
+ rows.forEach((r,i)=>{r.rank=i+1;r.band=bands[i];r.low=r.valueIf*exp(b5.lo)*bands[i].odds25;r.high=r.valueIf*exp(b5.hi)*bands[i].odds75;r.p10=r.valueIf*exp(b8.lo)*bands[i].odds25;r.p90=r.valueIf*exp(b8.hi)*bands[i].odds75;});
+ return{protocols:ps,lanes:lanes,comps:comps,allComps:allComps,asideComps:asideComps,peers:peers,rows:rows,counts:{all:ps.length,ranked:rows.length,watch:lanes[0].n,offlist:lanes[1].n,early:lanes[2].n,token:lanes[3].n+lanes[4].n,priced:lanes[3].n,nocap:lanes[4].n,aside:lanes[5].n+lanes[6].n+lanes[7].n,comps:comps.length,allComps:allComps.length,asideComps:asideComps.length},value:value,odds:odds,calib:calibration(peers,odds.score.saidP),honesty:rangeHonesty(comps,value.kept),flatTop:{n:noTok.length,aside:noTok.filter((p)=>p.lane.slice(0,5)==='aside').length},totalImplied:sum(rows,(r)=>r.implied)};
+}
+function toBoard(R,plan,settings){
+ return R.rows.map((r)=>{var e=plan.economics(r,settings||plan.DEFAULTS),p=r.p;return{rank:r.rank,slug:p.slug,name:p.name,implied_value_usd:Math.max(1,Math.round(r.implied)),value_if_launched_usd:Math.round(r.valueIf),odds_12m:Math.round(r.odds*1e4)/1e4,band:{p25:Math.round(r.low),p75:Math.round(r.high),rank_lo:r.band.rankLo,rank_hi:r.band.rankHi},farm_steps:plan.farmSteps(r,e),farm:{position_usd:Math.round(e.planUsd),weeks:e.weeks,drop_usd:Math.round(e.drop*100)/100,costs_usd:Math.round(e.costs*100)/100,carry_usd:Math.round(e.carry*100)/100,hours:Math.round(e.hours*10)/10,net_usd:Math.round(e.net*100)/100,net_per_hour_usd:Math.round(e.netPerHour*100)/100,p25_per_hour_usd:Math.round(e.netLoPerHour*100)/100,p75_per_hour_usd:Math.round(e.netHiPerHour*100)/100,verdict:e.verdict}};});
+}
+function boardFingerprint(b){return fingerprint(b.map((r)=>r.rank+'|'+r.slug+'|'+r.implied_value_usd+'|'+r.odds_12m+'|'+r.farm.verdict+'\n').join(''));}
+root.LaunchLedgerModel={build:build,toBoard:toBoard,boardFingerprint:boardFingerprint,launchOdds:launchOdds,standalone:standalone};
+})(typeof window!=='undefined'?window:globalThis);

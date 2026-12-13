@@ -1,71 +1,56 @@
-// Launch Ledger's farm plans: what to do and when, what it costs, how long it takes and whether it pays, for one protocol.
+// Launch Ledger v9 farm plans: 8 dated steps on cheapest chain, priced after fees, gas and 5%/yr T-bill carry, with P25-P75 P&L ranges.
 (function (root) {
- 'use strict';
+'use strict';
+var DEFAULTS = { position: 10000, share: 0.08, farmers: 0.25, wage: 25, weeks: 12, carry: 0.05 }, BRIDGE = 0.001, GAS = {};
+'Ethereum 4.5,Bitcoin 1.2,Tron 0.4,Binance 0.05,Solana 0.01,Sui 0.01,Stellar 0.001,Bittensor 0.02,Base 0.01,Arbitrum 0.02,Optimism 0.01,Unichain 0.005,Linea 0.005,Mantle 0.002,Scroll 0.002,BOB 0.002,Ink 0.002,zkSync Era 0.01,Polygon 0.005,Avalanche 0.02,Berachain 0.02,Monad 0.01,Hyperliquid L1 0.01,Plasma 0.005,Sonic 0.01,Sei 0.001,Flare 0.005,Katana 0.01,Arc 0.01,Plume Mainnet 0.02,Robinhood Chain 0.05'.split(',').forEach((c) => { var i = c.lastIndexOf(' '); GAS[c.slice(0, i)] = +c.slice(i + 1); });
+var gasOf = (c) => GAS[c] != null ? GAS[c] : 0.15;
+var FAMILIES = [
+ ['lend|cdp|collateral', 'Supply {plan} of a major stablecoin to {name} on {chain} and hold it', 'Borrow a third back and repay same day, twice so supply/borrow/repay record', 'a supply, borrow or repay', 0],
+ ['derivative|basis|leveraged|farm', 'Deposit {plan} as margin on {name} on {chain} and open one hedged position', 'Open and close one hedged position daily for a week in both directions', 'a hedged position open and close', 0.0006],
+ ['rwa', 'Buy {plan} of {name}’s yield-bearing asset on {chain} and hold it', 'Redeem a tenth and buy it back so both mint and redeem paths record', 'a buy and redeem', 0.001],
+ ['dex|liquidity', 'Provide {plan} to {name}’s deepest pool on {chain}, split across both sides', 'Swap {tenth} through that pool daily for a week, alternating sides', 'a swap through the pool', 0.0006],
+ ['curator|allocator', 'Deposit {plan} into {name}’s curated allocation on {chain} and keep the receipt', 'Rebalance {tenth} across two active curators or vaults', 'a deposit or rebalance', 0],
+ ['prediction', 'Fund {plan} on {chain} and take one position in each of {name}’s top two markets', 'Spread a second {tenth} across three more markets and let one settle', 'a market position', 0],
+ ['stak|restak|btc', 'Stake {plan} of {name}’s accepted base asset on {chain} and hold the receipt', 'Delegate a second {tenth} via a separate validator or strategy', 'a stake or vote', 0],
+ ['payment|card', 'Load {plan} onto {name} on {chain} and keep a working balance', 'Send ten real payments in week one to log transaction usage', 'a payment transfer', 0.001],
+ ['bridge|wrapper|stable', 'Mint or route {plan} via {name} onto {chain} and park the balance', 'Route {tenth} back the next day so bidirectional flow records', 'a transfer', 0.001],
+ ['insurance|cover', 'Buy {plan} of cover on {name} on {chain} against a held protocol', 'Renew once and add a second smaller policy for multi-policy tenure', 'a policy buy or renewal', 0.05],
+ ['chain|index|governance', 'Bridge {plan} to {chain} where {name} settles and hold its gas asset', 'Use native staking, voting or minting once weekly on-chain', 'a stake, vote or mint', 0],
+ ['.', 'Deposit {plan} into {name}’s flagship vault on {chain} and keep the receipt', 'Split a second {tenth} across two other vaults and claim rewards', 'a deposit or claim', 0]
+].map((f) => ({ test: RegExp(f[0], 'i'), core: f[1], more: f[2], weekly: f[3], fee: f[4] }));
+var GROUPS = /\B(?=(\d{3})+(?!\d))/g;
+var money = (n, cents) => (n < 0 ? '−' : '') + '$' + (cents ? Math.abs(n).toFixed(Math.abs(n) < 0.1 ? 3 : 2) : String(Math.round(Math.abs(n))).replace(GROUPS, ','));
+var pct = (x) => (x < 0.01 ? (x * 100).toFixed(1) : Math.round(x * 100)) + '%';
+var runFor = (d) => d === null ? 'an unrecorded time' : d < 60 ? d + ' days' : d < 365 ? Math.round(d / 30.44) + ' months' : (d / 365).toFixed(1) + ' years';
 
- var DEFAULTS = { position: 10000, share: 0.08, farmers: 0.25, wage: 15, months: 12 };
- var BRIDGE = 0.001, CARRY = 0.04; // a bridge's fee on what it moves; a deposit's yield elsewhere, for comparison only
-
- /** What one transaction typically costs on a chain, in dollars: these chains by name, any other at 15 cents. */
- var GAS = {};
- 'Ethereum 4.5,Bitcoin 1.2,Tron 0.4,Binance 0.05,Solana 0.01,Sui 0.01,Stellar 0.001,Bittensor 0.02,Base 0.01,Arbitrum 0.02,Optimism 0.01,Unichain 0.005,Linea 0.005,Mantle 0.002,Scroll 0.002,BOB 0.002,Ink 0.002,zkSync Era 0.01,Polygon 0.005,Avalanche 0.02,Berachain 0.02,Monad 0.01,Hyperliquid L1 0.01,Plasma 0.005,Sonic 0.01,Sei 0.001,Flare 0.005,Katana 0.01,Arc 0.01,Plume Mainnet 0.02,Robinhood Chain 0.05'.split(',').forEach((c) => { var at = c.lastIndexOf(' '); GAS[c.slice(0, at)] = +c.slice(at + 1); });
- function gasOf(chain) { return GAS[chain] != null ? GAS[chain] : 0.15; }
-
- // a protocol's category picks a family: actions and what moving a dollar costs
- var FAMILIES = [
-  ['lend|cdp|collateral', 'Supply {plan} of a major stablecoin to {name} on {chain} and leave it there', 'Borrow a third of it back and repay the same day, then once more: a supply, a borrow and a repay each count', 'a supply, a borrow or a repay', 0],
-  ['derivative|basis|leveraged|farm', 'Deposit {plan} as margin on {name} on {chain} and open one small, hedged position', 'Open and close one position a day for a week, both directions: volume is what a margin desk counts', 'a position opened and closed', 0.0006],
-  ['rwa', 'Buy {plan} of {name}’s yield-bearing asset on {chain} and hold it', 'Redeem a tenth and buy it back, so both sides of the desk have seen the wallet', 'a buy and a redeem', 0.001],
-  ['dex|liquidity', 'Provide {plan} to {name}’s deepest pool on {chain}, half in each side', 'Swap {tenth} through that pool once a day for a week, buying one day and selling the next', 'a swap through that pool', 0.0006],
-  ['curator|allocator', 'Deposit {plan} into {name}’s curated allocation on {chain} and keep the receipt token', 'Move {tenth} between two of its curators or strategies, so the deposit is an active choice', 'a deposit or a rebalance', 0],
-  ['prediction', 'Fund {plan} on {chain} and take one position in each of {name}’s two largest markets', 'Spread a second {tenth} across three more markets and let one resolve', 'a position in a market', 0],
-  ['stak|restak|btc', 'Stake {plan} of the asset {name} takes on {chain} and leave the receipt token untouched', 'Route a second {tenth} through a different validator or strategy it offers', 'a stake or a vote', 0],
-  ['payment|card', 'Load {plan} onto {name} on {chain} and keep the balance there', 'Send ten real payments in the first week: usage, not balance, is what a payments programme counts', 'a payment', 0.001],
-  ['bridge|wrapper|stable', 'Mint or move {plan} through {name} onto {chain} and leave it there for the hold', 'Move {tenth} back the other way the next day: a bridge counts both directions', 'a transfer', 0.001],
-  ['insurance|cover', 'Buy {plan} of cover from {name} on {chain} against a protocol you actually hold', 'Renew it once and add a second, smaller policy', 'a policy bought or renewed', 0.05],
-  ['chain|index|governance', 'Bridge {plan} to {chain}, the chain {name} runs on, and hold its gas asset there', 'Use the chain’s own staking, voting or minting once a week', 'a stake, a vote or a mint', 0],
-  ['.', 'Deposit {plan} into {name}’s flagship vault on {chain} and keep the receipt token', 'Split a second {tenth} across its next two vaults and claim whatever it offers', 'a deposit or a claim', 0]
- ].map((f) => ({ test: RegExp(f[0], 'i'), core: f[1], more: f[2], weekly: f[3], fee: f[4] }));
-
- var GROUPS = /\B(?=(\d{3})+(?!\d))/g;
- /** $1,234,567 with plain grouping: every browser prints the same. */
- function money(n, cents) { return '$' + (cents ? n.toFixed(n < 0.1 ? 3 : 2) : String(Math.round(n)).replace(GROUPS, ',')); }
- var pct = (x) => (x < 0.01 ? (x * 100).toFixed(1) : Math.round(x * 100)) + '%';
- var runFor = (days) => days === null ? 'an unrecorded time' : days < 60 ? days + ' days' : days < 365 ? Math.round(days / 30.44) + ' months' : (days / 365).toFixed(1) + ' years';
-
- /** Eight steps on the protocol's cheapest chain, each with its day, cost, minutes and transactions. */
- function plan(row, s) {
-  var p = row.p, chains = p.chains.length ? p.chains : ['Ethereum'], chain = chains.slice().sort((a, b) => gasOf(a) - gasOf(b))[0], g = gasOf(chain), n = chains.length;
-  var f = FAMILIES.filter((f) => f.test.test(p.cat))[0], B = s.position, W = Math.max(1, Math.round(s.months * 52 / 12)), z = money(B), week = B / 10 * f.fee + g;
-  var fill = (text) => text.replace('{plan}', z).replace('{tenth}', money(B / 10)).replace('{name}', p.name).replace('{chain}', chain);
-  var gas = (k) => money(g * k, true) + ' of gas', fees = (x) => x ? money(x) + ' of fees and ' : '';
-  var steps = [
-   { when: 'day 0', what: 'Open a fresh wallet for this farm alone and keep its seed phrase offline.', usd: 0, cost: 'nothing', time: '5 min', min: 5, tx: 0 },
-   { when: 'day 0', what: 'Fund it with ' + z + ' on ' + chain + (n > 1 ? ', the cheapest of its ' + n + ' chains to act on' : ', the chain it runs on') + '.', usd: B * BRIDGE + g, cost: money(B * BRIDGE) + ' to bridge in and ' + gas(1), time: '10 min', min: 10, tx: 1 },
-   { when: 'day 1', what: fill(f.core) + '.', usd: B * f.fee + 2 * g, cost: fees(B * f.fee) + gas(2), time: '15 min', min: 15, tx: 2 },
-   { when: 'day 2', what: fill(f.more) + '.', usd: B * f.fee / 2 + 3 * g, cost: fees(B * f.fee / 2) + gas(3), time: '10 min', min: 10, tx: 3 },
-   { when: 'weeks 1–' + W, what: 'Make one qualifying action every week: ' + f.weekly + '. Check ' + p.name + '’s own page for a token announcement, and claim only from a link it publishes.', usd: W * week, cost: money(W * week, W * week < 1) + ' in all: ' + fees(B / 10 * f.fee) + gas(1) + ' a week', time: '18 min a week', min: 18 * W, tx: W },
-   { when: 'to week ' + W, what: 'Hold for all ' + W + ' weeks, the horizon of its ' + pct(row.odds) + ' launch odds: ' + p.name + ' has run ' + runFor(p.age) + ' without a token. Not charged, and left out of the verdict: at ' + pct(CARRY) + ' the position would earn ' + money(B * CARRY * s.months / 12) + ' elsewhere.', usd: 0, cost: z + ' committed, not spent', time: W + ' weeks', min: 0, tx: 0 },
-   { when: 'at launch', what: 'When a launch is announced, claim, and write down the wallet, the dates and every transaction hash.', usd: 2 * g, cost: gas(2), time: '15 min', min: 15, tx: 2 },
-   { when: 'after', what: 'Unwind the position and bridge home; stay longer only if its odds still say so.', usd: B * (f.fee + BRIDGE) + 2 * g, cost: money(B * (f.fee + BRIDGE)) + ' of fees and ' + gas(2), time: '15 min', min: 15, tx: 2 }
-  ];
-  steps.chain = chain; steps.gas = g;
-  return steps;
- }
-
- /** Whether the plan pays: what a launch would drop on one position, against the plan's own costs and hours.
-  *  Farmers are taken to hold `farmers` of the TVL. */
- function economics(row, s) {
-  var steps = plan(row, s), p = row.p, B = s.position, sum = (k) => steps.reduce((t, x) => t + x[k], 0);
-  var costs = sum('usd'), hours = sum('min') / 60, drop = row.implied * s.share * B / (s.farmers * p.tvl), net = drop - costs, perHour = net / hours;
-  return {
-   steps: steps, chain: steps.chain, gas: steps.gas, planUsd: B, weeks: Math.max(1, Math.round(s.months * 52 / 12)), txs: sum('tx'), costs: costs, hours: hours,
-   drop: drop, net: net, netPerHour: perHour, carry: B * CARRY * s.months / 12,
-   verdict: net <= 0 ? 'SKIP' : perHour >= s.wage ? 'FARM' : 'MARGINAL'
-  };
- }
-
- /** The same eight steps as board.json's strings. */
- function farmSteps(row, e) { return e.steps.map((t) => t.when + ': ' + t.what + ' Cost: ' + t.cost + '. Time: ' + t.time + '.'); }
-
- root.LaunchLedgerPlan = { DEFAULTS: DEFAULTS, FAMILIES: FAMILIES, BRIDGE: BRIDGE, CARRY: CARRY, gasOf: gasOf, money: money, economics: economics, plan: plan, farmSteps: farmSteps };
+function plan(row, s, chainOv) {
+ var p = row.p, ch = p.chains.length ? p.chains : ['Ethereum'], chain = chainOv || ch.slice().sort((a, b) => gasOf(a) - gasOf(b))[0], g = gasOf(chain), n = ch.length;
+ var f = FAMILIES.filter((x) => x.test.test(p.cat))[0], B = s.position, W = Math.max(4, Math.round(s.weeks)), z = money(B);
+ var cr = s.carry != null ? s.carry : DEFAULTS.carry, carryUsd = B * cr * W / 52, wkUsd = B / 10 * f.fee + g;
+ var fill = (t) => t.replace('{plan}', z).replace('{tenth}', money(B / 10)).replace('{name}', p.name).replace('{chain}', chain);
+ var gas = (k) => money(g * k, true) + ' gas', fees = (x) => x ? money(x) + ' fees + ' : '';
+ var steps = [
+  { when: 'day 0', what: 'Open a fresh wallet dedicated to this farm and keep its seed offline.', usd: 0, cost: 'nothing', time: '5 min', min: 5, tx: 0 },
+  { when: 'day 0', what: 'Fund it with ' + z + ' on ' + chain + (n > 1 ? ', cheapest of its ' + n + ' chains' : ', its settlement chain') + '.', usd: B * BRIDGE + g, cost: money(B * BRIDGE) + ' bridge + ' + gas(1), time: '10 min', min: 10, tx: 1 },
+  { when: 'day 1', what: fill(f.core) + '.', usd: B * f.fee + 2 * g, cost: fees(B * f.fee) + gas(2), time: '15 min', min: 15, tx: 2 },
+  { when: 'day 2', what: fill(f.more) + '.', usd: B * f.fee / 2 + 3 * g, cost: fees(B * f.fee / 2) + gas(3), time: '10 min', min: 10, tx: 3 },
+  { when: 'weeks 1–' + W, what: 'Make one weekly touch: ' + f.weekly + '. Verify official ' + p.name + ' announcements.', usd: W * wkUsd, cost: money(W * wkUsd, W * wkUsd < 1) + ' (' + fees(B / 10 * f.fee) + gas(1) + '/wk)', time: '10 min/wk', min: 10 * W, tx: W },
+  { when: 'hold ' + W + ' wk', what: 'Hold capital ' + W + ' weeks (' + p.name + ' ran ' + runFor(p.age) + ' without a token; 12m odds ' + pct(row.odds) + '). ' + pct(cr) + '/yr T-bill carry charged into verdict.', usd: 0, cost: money(carryUsd) + ' carry hurdle', time: W + ' weeks', min: 0, tx: 0 },
+  { when: 'at launch', what: 'Claim only from the official published link and log all transaction hashes.', usd: 2 * g, cost: gas(2), time: '15 min', min: 15, tx: 2 },
+  { when: 'after', what: 'Unwind the position and bridge home unless updated odds still clear the hurdle.', usd: B * (f.fee + BRIDGE) + 2 * g, cost: money(B * (f.fee + BRIDGE)) + ' fees + ' + gas(2), time: '15 min', min: 15, tx: 2 }
+ ];
+ steps.chain = chain; steps.gas = g; steps.carry = carryUsd;
+ return steps;
+}
+function economics(row, s) {
+ var st = Object.assign({}, DEFAULTS, s || {}), steps = plan(row, st), ethSteps = plan(row, st, 'Ethereum');
+ var p = row.p, B = st.position, sumK = (a, k) => a.reduce((t, x) => t + x[k], 0);
+ var costs = sumK(steps, 'usd'), ethCosts = sumK(ethSteps, 'usd'), gasSaved = Math.max(0, ethCosts - costs), hours = sumK(steps, 'min') / 60, carry = steps.carry;
+ var mult = st.share * B / (st.farmers * p.tvl), drop = row.implied * mult, dropLo = row.low * mult, dropHi = row.high * mult;
+ var netBeforeCarry = drop - costs, net = netBeforeCarry - carry, netLo = dropLo - costs - carry, netHi = dropHi - costs - carry;
+ var perHour = net / hours, loPerHour = netLo / hours, hiPerHour = netHi / hours;
+ return { steps: steps, chain: steps.chain, gas: steps.gas, planUsd: B, weeks: Math.max(4, Math.round(st.weeks)), txs: sumK(steps, 'tx'), costs: costs, ethCosts: ethCosts, gasSaved: gasSaved, carry: carry, carryRate: st.carry, hours: hours, drop: drop, dropLo: dropLo, dropHi: dropHi, netBeforeCarry: netBeforeCarry, net: net, netLo: netLo, netHi: netHi, netPerHour: perHour, netLoPerHour: loPerHour, netHiPerHour: hiPerHour, verdict: net <= 0 ? 'SKIP' : perHour >= st.wage ? 'FARM' : 'MARGINAL' };
+}
+function farmSteps(row, e) { return e.steps.map((t) => t.when + ': ' + t.what + ' Cost: ' + t.cost + '. Time: ' + t.time + '.'); }
+root.LaunchLedgerPlan = { DEFAULTS: DEFAULTS, FAMILIES: FAMILIES, BRIDGE: BRIDGE, gasOf: gasOf, money: money, economics: economics, plan: plan, farmSteps: farmSteps };
 })(typeof window !== 'undefined' ? window : globalThis);

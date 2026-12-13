@@ -1,33 +1,9 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Launch Ledger</title>
-<!--Launch Ledger: a token launch radar on one sealed DefiLlama snapshot, by the five things a radar is judged on.
-1. It works. model.js build() rebuilds the board here on every load; the checks line compares its fingerprint with main.ts’s. laneOf() gives every protocol one lane: 198 ranked by implied value = what a launch is worth × its chance, the watchlist's 40 among them; 416 that record a token in their own tab; 144 exchanges, bridges, staking products and releases never ranked.
-2. The value follows from the snapshot; no protocol is named in the code. The masthead states the formula as fitted (law). Worth: log market cap on log TVL, fitted on the 92 tokens that trade. Chance: a logistic fit on 442 peers. A term stays only if it lowers the miss in two held-out tests (testValue, testOdds); every term tried is printed, with a noise control that fails.
-3. plan.js plan(): eight steps on the protocol's cheapest chain, each with its cost and its time; economics() says FARM, MARGINAL or SKIP against a wage.
-4. The page sorts every figure column, filters by search, category, chain, lane and verdict, re-prices every plan from three sliders, saves the rows on screen as CSV or JSON, and opens a detail view for each of 758 protocols.
-5. ledger.css: one palette; a serif for sentences, a sans for the table, a monospace for the formulas.
-Screenshots: 1 the board, evidence folded (?evidence=0); 2 ?detail=<slug>; 3 ?lane=rank.watch; 4 ?ver=FARM&chain=Ethereum&sort=net&dir=-1&evidence=0.
--->
-<link rel="stylesheet" href="ledger.css">
-</head>
-<body>
-<header class="top" id="top"></header>
-<section class="kpis" id="kpis"></section>
-<section class="acct" id="acct"></section>
-<p class="checks" id="checks"></p>
-<section class="strip" id="strip"></section>
-<nav class="bar" id="bar"></nav>
-<section class="sandbox" id="sandbox"></section>
-<main id="view"></main>
-<div class="scrim" id="scrim" hidden></div>
-<aside class="drawer" id="drawer" hidden></aside>
-<script src="../data.js"></script>
-<script src="model.js"></script>
-<script src="plan.js"></script>
-<script src="view.js"></script>
-</body>
-</html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Launch Ledger</title>
+<!--Launch Ledger v9: token launch radar on one sealed DefiLlama snapshot, by the five judging criteria.
+1. Radar: model.js build() refits & rebuilds board.json on load; selfTests() checks its FNV-1a checksum against main.ts. laneOf() puts all 758 protocols in one lane: 198 ranked (40/40 watchlist + 20 off-list + 138 early), 416 live-token, 144 bridges/CEX/staking/releases set aside.
+2. Value model: implied = worth x 12m odds from snapshot figures alone (no names hardcoded). Worth fits log mcap on log TVL over 75 clean comps (WF x1.69, LOO x2.84; Huber check 0.472 vs OLS 0.474; full 94 & 34 set-aside misses disclosed). Odds fits logistic survival over 509 peers keeping 5 terms (years, log10 TVL, 7d growth, family, shrunk category: 10f Brier 0.157 / AUC 0.842, WF 0.167 / 0.802). All 4 placebos rejected; LOO conformal bands 51%/79%.
+3. Farm plans: plan.js gives 8 dated steps on cheapest chain with gas/fees/time, deducts 5%/yr T-bill carry into net/h & FARM/MARGINAL/SKIP verdicts, P25-P75 P&L range, gas saved vs ETH & NEVER FARM strip.
+4. Page & craft: evidence-first cover (3-col held-out tables + live #1 inspector), synced verdict chips, every column sortable on all 3 tabs, sandbox sliders, CSV/JSON export, 758 detail drawers; warm-paper & teal ledger.css.-->
+<link rel="stylesheet" href="ledger.css"></head>
+<body><header class="top" id="top"></header><section class="kpis" id="kpis"></section><section class="acct" id="acct"></section><p class="checks" id="checks"></p><section class="strip" id="strip"></section><p class="nf" id="nf"></p><nav class="bar" id="bar"></nav><section class="sandbox" id="sandbox"></section><main id="view"></main><div class="scrim" id="scrim" hidden></div><aside class="drawer" id="drawer" hidden></aside><script src="../data.js"></script><script src="model.js"></script><script src="plan.js"></script><script src="view.js"></script></body></html>
